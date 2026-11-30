@@ -70,6 +70,27 @@ function firstQuartile(values) {
   const lower = Math.floor(index)
   return sorted[lower] + (sorted[Math.ceil(index)] - sorted[lower]) * (index - lower)
 }
+function median(values) {
+  if (!values.length) return null
+  const sorted = values.slice().sort((a, b) => a - b)
+  const middle = (sorted.length - 1) / 2
+  const lower = Math.floor(middle)
+  return sorted[lower] + (sorted[Math.ceil(middle)] - sorted[lower]) * (middle - lower)
+}
+function distance(value) {
+  const raw = scalar(value)
+  if (raw === undefined || raw === null || raw === '') return null
+  const match = String(raw).replace(/,/g, '').match(/[\d.]+/)
+  if (!match) return null
+  let result = Number(match[0])
+  if (!Number.isFinite(result) || result <= 0) return null
+  if (/公里|km/i.test(String(raw))) result *= 1000
+  return result
+}
+function firstDistance(items) {
+  const values = (Array.isArray(items) ? items : []).map(item => distance(item && item.dist)).filter(value => value !== null)
+  return values.length ? Math.min(...values) : null
+}
 function safeUrl(value) {
   try {
     const url = new URL(text(value, 2048))
@@ -336,15 +357,26 @@ async function loadValuationData(db, request, now = new Date()) {
   if (summaryDate && summaryDate > today) warnings.push('已排除日期晚于评估日的成交汇总')
   const acceptedCommunityAvg = finalEvidence.find(item => item.kind === 'community_reference')
   const acceptedFiling = finalEvidence.find(item => item.kind === 'filing_reference')
+  const communityBase = community.base || {}
+  const communityGrade = community.grade || {}
+  const communityCategories = community.categories || {}
   const market = {
     listingAvg: average(listings) || (useCommunitySummary ? firstNumber([price.listingPrice]) : null),
     listingP25: firstQuartile(listingSamples),
+    listingMedian: median(listingSamples),
     listingSampleCount: listingSamples.length,
     recentDealAvg: useDealSummary ? summaryUnitPrice : average(sales),
     recentDealSource: useDealSummary ? 'community_deal_summary' : sales.length ? 'individual_sale_evidence' : null,
     rentPerSqm: average(rents) || (useCommunitySummary ? firstNumber([price.rentPerSqm, price.rent, community.rentals && community.rentals.avg_unit_rent]) : null),
     auctionDealAvg: average(auctionDeals), communityAvg: acceptedCommunityAvg ? acceptedCommunityAvg.unitPrice : average(listings),
-    filingPrice: acceptedFiling ? acceptedFiling.unitPrice : null, gongdiPrice: useCommunitySummary ? firstNumber([reference.gongdi_price]) : null, dealCount: useDealSummary ? summaryCount : sales.length
+    filingPrice: acceptedFiling ? acceptedFiling.unitPrice : null, gongdiPrice: useCommunitySummary ? firstNumber([reference.gongdi_price]) : null, dealCount: useDealSummary ? summaryCount : sales.length,
+    parking: communityBase.parking ? text(communityBase.parking, 80) : '',
+    gradeScore: firstNumber([communityGrade.score]),
+    stationDistance: firstDistance(communityCategories.station),
+    schoolDistance: firstDistance(communityCategories.school),
+    mallDistance: firstDistance(communityCategories.mall),
+    parkDistance: firstDistance(communityCategories.park),
+    hospitalDistance: firstDistance(communityCategories.hospital)
   }
   const missingFields = []
   if (target.type === 'house') {

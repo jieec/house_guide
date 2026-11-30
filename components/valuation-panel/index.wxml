@@ -16,6 +16,7 @@
       <view><view class="valuation-label">公式基准价 · 元/㎡</view><view class="valuation-secondary">{{view.baselinePrice}}</view></view>
       <view wx:if="{{view.hasCandidate}}"><view class="valuation-label">模型候选价 · 元/㎡</view><view class="valuation-secondary">{{view.candidatePrice}}</view></view>
     </view>
+    <view class="valuation-copy" wx:if="{{view.hasAuction}}">法拍参考价 {{view.auctionPrice}} 元/㎡ · 特征修正 {{view.featureAdjustment || '—'}}</view>
     <view class="valuation-copy" wx:if="{{view.rangeLabel}}">参考区间 {{view.rangeLabel}}（非统计置信区间）</view>
     <view class="valuation-copy valuation-review" wx:if="{{view.candidateRangeLabel}}">待复核候选区间 {{view.candidateRangeLabel}}</view>
     <view class="valuation-review" wx:for="{{view.reviewReasons}}" wx:key="*this">{{item}}</view>

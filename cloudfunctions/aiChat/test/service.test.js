@@ -42,10 +42,10 @@ test('full pipeline reads server data, validates JSON, stores a snapshot, and re
   const result = await service.handle(request(), 'owner-a')
   assert.equal(result.ok, true)
   assert.equal(result.report.status, 'model_estimate')
-  assert.equal(result.report.effectiveUnitPrice, 19000)
-  assert.equal(result.report.totalPriceYuan, 1710000)
+  assert.equal(result.report.effectiveUnitPrice, 19835)
+  assert.equal(result.report.totalPriceYuan, 1785150)
   assert.equal(result.report.baseline.basis, 'listings')
-  assert.equal(result.report.versions.rule, 'baseline-v2')
+  assert.equal(result.report.versions.rule, 'baseline-v5')
   assert.equal(result.report.effectiveSource, 'model')
   assert.equal(modelCalls(), 1)
   const stored = db.records.valuation_reports[0]
@@ -136,10 +136,10 @@ test('uncalibrated model candidate is retained for review, without becoming the 
   const { report } = await service.handle(request(), 'owner-a')
   assert.equal(report.status, 'needs_review')
   assert.equal(report.modelUnitPrice, 19800)
-  assert.equal(report.effectiveUnitPrice, 19000)
+  assert.equal(report.effectiveUnitPrice, 19835)
   assert.equal(report.effectiveSource, 'rule')
   assert.equal(report.priceRange, null)
-  assert.equal(report.modelEstimate.priceRange.high, 19950)
+  assert.equal(report.modelEstimate.priceRange.high, 20826.75)
 })
 
 test('candidate above the filing ceiling stays available for review without becoming the effective price', async () => {

@@ -12,13 +12,15 @@ function formatTime(value) {
 function canExportValuation(report) { return !!report && READY_STATUSES.includes(report.status) }
 function toValuationView(report) {
   if (!report) return null
-  const target = report.target || {}, model = report.modelEstimate || {}
+  const target = report.target || {}, model = report.modelEstimate || {}, baseline = report.baseline || {}
   const range = report.priceRange
   return {
     status: report.status, statusLabel: STATUS_LABELS[report.status] || '状态待核实',
     isDemo: report.isDemo === true, demoLabel: report.demoLabel || '演示数据 · 本地模拟响应，非真实模型估价',
     title: target.type === 'house' ? '单套房估价' : '小区参考估价', valuationId: report.valuationId || '',
     effectivePrice: formatPrice(report.effectiveUnitPrice), baselinePrice: formatPrice(report.baselineUnitPrice), candidatePrice: formatPrice(report.modelUnitPrice),
+    auctionPrice: formatPrice(baseline.auctionUnitPrice), hasAuction: positive(baseline.auctionUnitPrice),
+    featureAdjustment: baseline.feature && baseline.feature.adjustmentPct ? baseline.feature.adjustmentPct : '',
     totalPrice: positive(report.totalPriceYuan) ? (report.totalPriceYuan / 10000).toFixed(2) : '暂无',
     hasTotal: target.type === 'house', hasCandidate: positive(report.modelUnitPrice),
     sourceLabel: report.effectiveSource === 'model' ? '采用模型估价' : report.effectiveSource === 'rule' ? '采用公式参考价' : '未采用价格',

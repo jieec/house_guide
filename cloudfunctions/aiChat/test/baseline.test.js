@@ -6,12 +6,12 @@ function context(market = {}, target = {}) {
   return { target: { type: 'house', areaSqm: 90, propertyType: '住宅', ...target }, market }
 }
 
-test('prices a listing-only market at P25 × 95% and computes the total in yuan', () => {
-  const result = computeBaseline(context({ communityAvg: 25000, listingAvg: 22000, listingP25: 18000 }))
-  assert.equal(result.unitPrice, 17100)
-  assert.equal(result.totalPriceYuan, 1539000)
+test('V5 prices a listing-only market with community 70% + listing median 30%', () => {
+  const result = computeBaseline(context({ communityAvg: 25000, listingAvg: 22000, listingP25: 18000, listingMedian: 18000 }))
+  assert.equal(result.unitPrice, 22900)
+  assert.equal(result.totalPriceYuan, 2061000)
   assert.equal(result.basis, 'listings')
-  assert.equal(result.ruleVersion, 'baseline-v2')
+  assert.equal(result.ruleVersion, 'baseline-v5')
 })
 
 test('weights one or two comparable sales at 50% and at least three at 80%', () => {
@@ -77,4 +77,21 @@ test('invalid and overflowing inputs are not used in the baseline', () => {
   assert.equal(computeBaseline(context({ communityAvg: 1e308 })).unitPrice, null)
   assert.equal(computeBaseline(context({ communityAvg: 20000 }, { areaSqm: 1e308 })).totalPriceYuan, null)
   assert.equal(computeBaseline(context({ communityAvg: 20000, recentDealAvg: 22000, dealCount: 1.5 })).unitPrice, 17000)
+})
+
+test('V5 applies floor, parking and location corrections', () => {
+  const result = computeBaseline(context({
+    communityAvg: 30000, listingMedian: 28000, listingP25: 26000,
+    parking: '2066(1:2.3)', gradeScore: 8.3,
+    stationDistance: 512, schoolDistance: 160, mallDistance: 428,
+    parkDistance: 267, hospitalDistance: 500
+  }, { attributes: { floor: 8, totalFloors: 19 } }))
+  assert.equal(result.ruleVersion, 'baseline-v5')
+  assert.equal(result.marketMethod, 'v5_feature_adjusted')
+  assert.equal(result.marketBase, 29400)
+  assert.equal(result.feature.floorScore, -0.25)
+  assert.equal(result.feature.parkingScore, -1)
+  assert.ok(Math.abs(result.feature.locationScore - 0.97) < 1e-9)
+  assert.equal(result.unitPrice, 29853)
+  assert.equal(result.v4UnitPrice, 24700)
 })

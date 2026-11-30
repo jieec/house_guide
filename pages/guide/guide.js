@@ -2,6 +2,7 @@ const app = getApp()
 const reportExport = require('../../utils/report-export.js')
 const valuationClient = require('../../utils/valuation-client.js')
 const valuationResult = require('../../utils/valuation-result.js')
+const appraisal = require('../../utils/appraisal.js')
 
 function emptyReport() {
   return { basic: [], basicGroups: [], prices: [], advice: [], tools: [], competitors: [], traffic: [], schools: [], missing: [], deals: [], dealSummary: '' }
@@ -37,6 +38,7 @@ function methodNote(basis, saleWeight) {
     case 'recent_sales': return '仅采用近期成交（缺少挂牌样本）'
     case 'listings': return '挂牌P25×95%（无可用近期成交）'
     case 'community': return '小区参考均价×85%（样本不足）'
+    case 'v5_market': return 'V5市场轨：社区均价70%＋挂牌中位30%＋楼层/车位/位置修正'
     default: return '缺少估价样本'
   }
 }
@@ -541,9 +543,25 @@ Page({
       marketValue = communityAvg * 0.85
       localBasis = 'community'
     }
-    // 备案价只做上限，不参与加权
+    // V5 本地兜底：与云函数 baseline-v5 使用同一套市场轨与特征修正
+    const legacyMarketValue = marketValue
+    const hasV5Context = !!(doc.grade || (base && base.parking) || (doc.categories && Object.keys(doc.categories).length))
+    const localV5 = hasV5Context ? appraisal.appraise({
+      doc, sales, rents, auctionDeals,
+      unit: { floor: 0, totalFloor: 0 },
+      options: { mode: 'dual' }
+    }) : null
+    const localV5Market = localV5 && localV5.market.unitPrice || 0
+    const localV5Auction = localV5 && localV5.auction.unitPrice || 0
+    if (localV5Market > 0) {
+      marketValue = localV5Market
+      localBasis = 'v5_market'
+    } else {
+      marketValue = legacyMarketValue
+    }
+    // 备案价只做上限，不参与加权；模块已在本层完成封顶
     const roundedMarketValue = Math.round(marketValue)
-    const cappedByBeian = beianRef > 0 && (marketValue > beianRef || roundedMarketValue > beianRef)
+    const cappedByBeian = (localV5 && localV5.market.cappedByBeian) || (beianRef > 0 && roundedMarketValue > beianRef)
     const localBaseline = cappedByBeian ? Math.floor(beianRef) : roundedMarketValue
     // 收益还原法：年有效租金 ÷ 资本化率（住宅 2.0%，商业 4.5%；空置及费用率 5%）
     const isCommercial = /商业|商铺|办公/.test(propertyForRule)
@@ -557,9 +575,15 @@ Page({
     const baselineBasis = hasValuation ? serverBaseline.basis || null : localBasis
     const baselineCappedByFiling = hasValuation ? serverBaseline.cappedByFiling === true : cappedByBeian
     const serverSale = (serverBaseline.components || []).find(component => component.kind === 'sale_deal')
-    const marketMethod = hasValuation && !serverBaseline.basis
-      ? (serverBaseline.marketValue > 0 ? '后端报告的市场比较法明细' : '当前报告暂无方法明细')
-      : methodNote(baselineBasis, hasValuation ? serverSale && serverSale.weight : saleWeight)
+    const auctionValue = hasValuation && Number.isFinite(serverBaseline.auctionUnitPrice) && serverBaseline.auctionUnitPrice > 0
+      ? serverBaseline.auctionUnitPrice
+      : (localV5Auction || auctionAvg)
+    const v5Feature = (hasValuation && serverBaseline.feature) || (localV5 && localV5.feature) || {}
+    const marketMethod = hasValuation && serverBaseline.ruleVersion === 'baseline-v5'
+      ? 'V5市场轨：社区均价70%＋挂牌中位30%＋楼层/车位/位置修正'
+      : (hasValuation && !serverBaseline.basis
+        ? (serverBaseline.marketValue > 0 ? '后端报告的市场比较法明细' : '当前报告暂无方法明细')
+        : methodNote(baselineBasis, hasValuation ? serverSale && serverSale.weight : saleWeight))
     const evaluationNote = hasValuation
       ? (evaluation === null ? '数据不足，暂无采用价' : valuation.effectiveSource === 'model' ? '已采用结构化模型评估' : '公式参考价 · 模型未采用或待复核')
       : '本地公式参考 · ' + (baselineCappedByFiling ? '备案价上限校准' : marketMethod)
@@ -606,6 +630,7 @@ Page({
       { key: 'auction_deal', label: '楼盘近期法拍成交价', labelLines: ['楼盘近期', '法拍成交价'], amount: auctionAvg, color: '#9C6055' },
       { key: 'listing_average', label: '楼盘平均挂牌价', labelLines: ['楼盘平均', '挂牌价'], amount: listingAvg, color: '#8A6A38' },
       { key: 'evaluation', label: '评估价格', amount: evaluation, color: '#7A5C93', note: evaluationNote },
+      { key: 'auction_v5', label: '法拍参考价', labelLines: ['法拍参考价'], amount: auctionValue, color: '#9C6055', note: 'V5 法拍轨，用于处置参考' },
       ...(gongdiValue > 0 ? [{ key: 'gongdi_reference', label: '工抵参考价', labelLines: ['工抵参考价'], amount: gongdiValue, color: '#A06A4A', note: '备案价×' + gongdiRatePct + '%（华发工抵实测折扣）' }] : [])
     ]
     const priceChartMax = Math.ceil(Math.max(...priceItems.map(item => item.amount || 0), 0))
@@ -666,6 +691,8 @@ Page({
       listingAverageDisplay: listingAvg > 0 ? String(Math.round(listingAvg)) : '—',
       rentAverageDisplay: rentAvg > 0 ? rentAvg.toFixed(1) + ' 元/㎡/月' : '暂无数据',
       marketValue: reportedMarketValue,
+      auctionValue,
+      v5Feature,
       incomeValue: reportedIncomeValue,
       capRate: hasValuation ? serverBaseline.capRate || null : capRate,
       listingAvg,
@@ -688,6 +715,8 @@ Page({
           note: baselineCappedByFiling ? '以备案价为上限' : '当前报告的公式基准'
         }] : []),
         { label: '市场比较法估值', value: show(reportedMarketValue ? Math.round(reportedMarketValue) : '', '元/㎡'), note: marketMethod },
+        { label: '法拍参考价（V5）', value: show(auctionValue ? Math.round(auctionValue) : '', '元/㎡'), note: 'V4 成交/挂牌P25底价叠加同一特征修正，用于处置参考' },
+        { label: 'V5 特征修正', value: (v5Feature.adjustmentPct || (v5Feature.adjustment ? (v5Feature.adjustment * 100).toFixed(1) + '%' : '—')), note: '楼层30%＋车位15%＋位置55%，上限±5%' },
         {
           label: '收益还原法估值',
           value: reportedIncomeValue ? Math.round(reportedIncomeValue) + ' 元/㎡' : '暂无方法明细',

@@ -103,7 +103,7 @@ test('the current cloud rule and a separate model candidate survive the page and
   }, 'fixture-user')
   assert.equal(result.ok, true)
   const r = result.report
-  assert.equal(r.baseline.marketValue, 25530)
+  assert.equal(r.baseline.marketValue, 27769)
   assert.equal(r.baselineUnitPrice, 25000)
   assert.equal(r.status, 'needs_review')
   assert.ok(r.reviewReasons.some(reason => reason.includes('备案')))
@@ -115,7 +115,7 @@ test('the current cloud rule and a separate model candidate survive the page and
   assert.equal(data.valuationSummary.unitPrice, '25000')
   assert.equal(data.valuationSummary.totalPrice, '2250000 元')
   assert.match(allText(data), /候选总价（待复核） 2295000 元/)
-  assert.match(allText(data), /基准规则：baseline-v2/)
+  assert.match(allText(data), /基准规则：baseline-v5/)
 })
 
 test('timeout fallback and insufficient evidence do not fabricate model advice or zero price', () => {
