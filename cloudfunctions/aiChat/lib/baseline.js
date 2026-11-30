@@ -89,6 +89,7 @@ function featureAdjustment(context) {
     floorScore: floor.score,
     floor: floor.floor,
     totalFloor: floor.totalFloor,
+    parking: market.parking || '',
     parkingScore: park,
     locationScore: location,
     combined,

@@ -153,4 +153,4 @@ const result = appraisal.appraise({
 node C:\Users\LENOVO\fang\test_appraisal_module.js
 ```
 
-当前页面 `pages/guide/guide.js` 里还保留着内联 V5 计算；这个模块是独立整理版，下一步可以替换页面里的内联逻辑，减少重复代码。
+当前 `pages/guide/guide.js` 已接入本模块作为本地兜底；真实估价以云函数 `aiChat` 的 `baseline-v5` 为主。若小区缺少评分/车位/位置数据，前端保留 V4 兜底，避免无样本时强行套 V5。

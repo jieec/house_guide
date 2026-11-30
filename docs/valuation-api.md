@@ -87,7 +87,9 @@ const { result } = await wx.cloud.callFunction({
 |---|---|
 | `valuationId` | 已保存报告编号 |
 | `target` | 房产标识、属性及人工补录来源，不含联系人或完整原始房源文档 |
-| `baselineUnitPrice` | 后端公式基准单价，元/㎡，缺失为 null |
+| `baselineUnitPrice` | 后端公式基准单价（V5 市场轨），元/㎡，缺失为 null |
+| `baseline.auctionUnitPrice` | V5 法拍参考单价，元/㎡；仅作处置参考 |
+| `baseline.feature` | 楼层/车位/位置修正明细及 `adjustmentPct` |
 | `modelUnitPrice` | 校验通过的模型候选单价，缺失为 null |
 | `effectiveUnitPrice` / `effectiveSource` | 当前采用单价及来源 `model` / `rule` / null |
 | `totalPriceYuan` | 采用单价乘真实单套面积，单位元；小区或缺面积时为 null |
@@ -218,6 +220,10 @@ npm --prefix cloudfunctions/aiChat test
 测试使用内存数据库和模拟模型响应，不读取真实密钥、不访问云数据库、不产生模型费用。覆盖数据归一、公式基准、知识过滤、JSON 协议、超时、证据/价格校验、报告保存、调用者隔离、并发幂等、失败回退和旧接口路由。这些测试本身不覆盖云端数据库索引、SDK、模型账号和网络行为；当前环境的真实验证结果记录如下，更换环境后需重新联调。
 
 JSON 模式依据：[DeepSeek JSON Output](https://api-docs.deepseek.com/guides/json_mode/)。
+
+## 2026-11-30 V5 估价规则
+
+`baseline-v5` 已接入：市场轨使用小区均价 70% + 挂牌中位 30%，再叠加楼层/车位/位置修正；法拍轨保留 V4 成交/挂牌 P25 底价并叠加同一修正；收益法仍只展示。`baselineUnitPrice` 为 V5 市场轨采用价，`baseline.auctionUnitPrice` 为法拍参考价。只有存在挂牌中位数和特征数据时启用 V5，否则保留 V4 兜底。
 
 ## 2026-11-18 真实联调记录
 
