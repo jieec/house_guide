@@ -248,6 +248,10 @@ Page({
     wx.navigateTo({ url: '/pages/houses/detail/detail?id=' + e.currentTarget.dataset.id })
   },
 
+  goBatchProperties() {
+    wx.navigateTo({ url: '/pages/properties/list/list' })
+  },
+
   goAnalyze(e) {
     wx.navigateTo({ url: '/pages/houses/analyze/analyze?id=' + e.currentTarget.dataset.id })
   }

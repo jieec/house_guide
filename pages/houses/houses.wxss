@@ -10,6 +10,42 @@
   padding-bottom: calc(120rpx + env(safe-area-inset-bottom));
 }
 
+.batch-properties-entry {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 18rpx;
+  margin: 0 0 18rpx;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid #E3DDF7;
+  border-radius: 26rpx;
+  background: #F0ECFA;
+  color: #52467B;
+  text-align: left;
+  line-height: 1.4;
+}
+
+.batch-properties-entry::after {
+  border: 0;
+}
+
+.batch-properties-entry-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.batch-properties-entry-title {
+  color: #2A2846;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.batch-properties-entry-description {
+  margin-top: 4rpx;
+  color: #676086;
+  font-size: 24rpx;
+}
+
 /* 城市卡片 */
 .city-card {
   display: flex;

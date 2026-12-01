@@ -1,0 +1,29 @@
+<view class="property-detail" wx:if="{{property}}">
+  <view class="property-hero">
+    <view class="property-badges">
+      <text class="property-type">{{property.typeLabel}}</text>
+      <text class="property-demo">演示数据</text>
+    </view>
+    <view class="property-title">{{property.name}}</view>
+    <view class="property-location">{{property.city}} · {{property.district}}</view>
+    <view class="property-quote {{property.quoteDisplay === '报价暂无数据' ? 'property-field-missing' : ''}}">{{property.quoteDisplay}}</view>
+  </view>
+
+  <view class="property-group" wx:for="{{property.groups}}" wx:for-item="group" wx:key="title">
+    <view class="property-group-title">{{group.title}}</view>
+    <view class="property-grid">
+      <view class="property-field {{row.label === '详细地址' ? 'property-field-wide' : ''}}"
+        wx:for="{{group.rows}}" wx:for-item="row" wx:key="label">
+        <view class="property-field-label">{{row.label}}</view>
+        <view class="property-field-value {{row.value === '暂无数据' ? 'property-field-missing' : ''}}">{{row.value}}</view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view class="property-detail" wx:else>
+  <view class="property-empty">
+    <view class="property-group-title">未找到该物业</view>
+    <navigator class="property-return" url="/pages/properties/list/list" open-type="redirect">返回物业列表</navigator>
+  </view>
+</view>

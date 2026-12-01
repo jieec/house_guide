@@ -1,0 +1,55 @@
+<view class="property-list">
+  <view class="property-filters">
+    <view class="property-search-row">
+      <picker class="property-city" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityChange">
+        <view class="property-city-label">
+          <text>{{cities[cityIndex]}}</text>
+          <view class="ic ic-chevron ic-sm"></view>
+        </view>
+      </picker>
+      <view class="property-search">
+        <view class="ic ic-search"></view>
+        <input value="{{keyword}}" bindinput="onKeyword" placeholder="搜索物业名称" confirm-type="search" />
+      </view>
+    </view>
+    <view class="property-types">
+      <button class="property-type {{type === item.key ? 'property-type-active' : ''}}" wx:for="{{types}}" wx:key="key" data-index="{{index}}" bindtap="onTypeChange">{{item.label}}</button>
+    </view>
+  </view>
+
+  <view class="property-list-heading">
+    <view><text class="property-list-title">物业清单</text><text class="property-count">{{properties.length}} 处</text></view>
+    <text class="property-demo">演示数据</text>
+  </view>
+
+  <button class="property-card" wx:for="{{properties}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+    <view class="property-card-top">
+      <text class="property-name">{{item.name}}</text>
+      <text class="property-tag property-tag-{{item.type}}">{{item.typeLabel}}</text>
+    </view>
+    <view class="property-address">{{item.city}} · {{item.district}}</view>
+    <view class="property-metrics">
+      <view class="property-metric">
+        <text class="property-metric-label">建筑面积</text>
+        <text class="property-metric-value">{{item.areaDisplay}}</text>
+      </view>
+      <view class="property-metric">
+        <text class="property-metric-label">{{item.featureLabel}}</text>
+        <text class="property-metric-value">{{item.featureDisplay}}</text>
+      </view>
+      <view class="property-metric">
+        <text class="property-metric-label">{{item.type === 'factory' ? '厂房用途' : item.statusLabel}}</text>
+        <text class="property-metric-value">{{item.type === 'factory' ? item.usage : item.status}}</text>
+      </view>
+    </view>
+    <view class="property-card-foot">
+      <text class="property-quote">{{item.quoteDisplay}}</text>
+      <view class="property-card-action"><text>详情</text><view class="ic ic-arrow-right ic-sm"></view></view>
+    </view>
+  </button>
+
+  <view class="property-empty" wx:if="{{!properties.length}}">
+    <view>暂无符合条件的物业</view>
+    <button class="property-reset" bindtap="resetFilters">清除筛选</button>
+  </view>
+</view>

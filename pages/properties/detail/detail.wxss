@@ -1,0 +1,130 @@
+.property-detail {
+  padding: 24rpx 28rpx calc(28rpx + env(safe-area-inset-bottom));
+}
+
+.property-hero {
+  padding: 28rpx;
+  background: linear-gradient(145deg, #fff 15%, #ede8fb 100%);
+  border: 1rpx solid #dfd9ef;
+  border-radius: 28rpx;
+}
+
+.property-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  align-items: center;
+}
+
+.property-type,
+.property-demo {
+  padding: 5rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.property-type {
+  background: #e7e1f8;
+  color: #51427b;
+}
+
+.property-demo {
+  background: #fff2e2;
+  color: #80521c;
+}
+
+.property-title {
+  margin-top: 14rpx;
+  font-size: 46rpx;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #362b54;
+  word-break: break-word;
+}
+
+.property-location {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #5f5676;
+}
+
+.property-quote {
+  padding-top: 14rpx;
+  margin-top: 14rpx;
+  border-top: 1rpx solid #dcd4ed;
+  color: #4b3b73;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.property-group,
+.property-empty {
+  margin-top: 18rpx;
+  padding: 22rpx;
+  background: #fff;
+  border: 1rpx solid #e7e2f3;
+  border-radius: 24rpx;
+}
+
+.property-group-title {
+  color: #362b54;
+  font-size: 30rpx;
+  font-weight: 650;
+  line-height: 1.35;
+  margin-bottom: 14rpx;
+}
+
+.property-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10rpx;
+}
+
+.property-field {
+  min-width: 0;
+  padding: 12rpx 16rpx;
+  background: #f6f4fb;
+  border-radius: 14rpx;
+}
+
+.property-field-wide {
+  grid-column: 1 / -1;
+  order: 1;
+}
+
+.property-field-label {
+  color: #635b78;
+  font-size: 23rpx;
+  line-height: 1.45;
+}
+
+.property-field-value {
+  margin-top: 4rpx;
+  font-size: 26rpx;
+  font-weight: 550;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.property-field-missing {
+  color: #6c637f;
+  font-weight: 400;
+}
+
+.property-empty {
+  padding: 40rpx 24rpx;
+  text-align: center;
+}
+
+.property-return {
+  display: inline-block;
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  color: #fff;
+  background: #52467b;
+  font-size: 26rpx;
+  font-weight: 600;
+}
