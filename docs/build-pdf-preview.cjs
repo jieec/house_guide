@@ -24,6 +24,9 @@ const samplePage = { data: { ...page.data, report, selectedCommunity: doc, updat
 // This fixture exercises the legacy four-section report path, not a pending
 // structured valuation inherited from the current guide page defaults.
 delete samplePage.data.valuationReport
+const { createFinanceDraft, confirmFinance } = require('../utils/report-finance')
+samplePage.data.financeDraft = { ...createFinanceDraft(), priceWan: '200', deedRate: '1', vatRate: '0', incomeRate: '1' }
+samplePage.data.financeConfirmation = confirmFinance(samplePage.data)
 const data = exporter.collect(samplePage)
 data.title = '云栖花园 · 演示报告'
 data.subtitle = '示例城市 / 示例区域 · 所有数值仅用于排版演示'

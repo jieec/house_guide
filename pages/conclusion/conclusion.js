@@ -1,8 +1,12 @@
 const calc = require('../../utils/calc.js')
 const reportExport = require('../../utils/report-export.js')
 
+const reportFinance = require('../../utils/report-finance.js')
+
 Page({
+  ...reportFinance.pageMethods,
   data: {
+    ...reportFinance.initialData,
     purposes: ['自住(首次刚需)', '投资', '极致性价比(金融客)'],
     purposeIndex: 0,
     salePrice: '',
@@ -38,13 +42,16 @@ Page({
     if (basic.area && !this.data.area) {
       this.setData({ area: basic.area })
     }
+    this.refreshBudgetScope()
   },
   onPurpose(e) {
     this.setData({ purposeIndex: Number(e.detail.value) })
+    this.refreshBudgetScope()
   },
   onInput(e) {
     const field = e.currentTarget.dataset.field
     this.setData({ [field]: e.detail.value })
+    this.refreshBudgetScope()
   },
   calcBest() {
     const sale = Number(this.data.salePrice)
@@ -63,7 +70,7 @@ Page({
     })
   },
   exportPdf() {
-    reportExport.exportReport(this)
+    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
   },
   removeRecord(e) {
     const id = e.currentTarget.dataset.id

@@ -1,0 +1,27 @@
+<view class="budget">
+  <view class="title">报告预算</view>
+  <view class="intro">先核对预算总价，再确认贷款条件和交易税费。这些数据将写入 PDF，供比较首付、月供和购置成本。</view>
+  <view class="field"><view>预算总价（万元）</view><input type="digit" value="{{draft.priceWan}}" data-field="priceWan" bindinput="edit" placeholder="请输入本次购置预算" /></view>
+  <view class="heading">贷款测算</view>
+  <view class="intro">请按拟购方案核对首付、期限和银行报价。全款购置请将首付比例填为 100%。</view>
+  <view class="field"><view>首付比例（%）</view><input type="digit" value="{{draft.downPayment}}" data-field="downPayment" bindinput="edit" placeholder="全款请填 100" /></view>
+  <block wx:if="{{draft.downPayment != 100}}">
+    <view class="options"><button wx:for="{{types}}" wx:key="*this" class="choice {{draft.loanType === item ? 'active' : ''}}" data-field="loanType" data-value="{{item}}" bindtap="choose">{{item}}</button></view>
+    <view class="field"><view>期限（年）</view><input type="number" value="{{draft.years}}" data-field="years" bindinput="edit" placeholder="1–30 年" /></view>
+    <view class="options"><button wx:for="{{repayments}}" wx:key="*this" class="choice {{draft.repayment === item ? 'active' : ''}}" data-field="repayment" data-value="{{item}}" bindtap="choose">{{item}}</button></view>
+    <view class="field" wx:if="{{draft.loanType !== '公积金贷款'}}"><view>商贷年利率（%）</view><input type="digit" value="{{draft.commercialRate}}" data-field="commercialRate" bindinput="edit" /></view>
+    <view class="field" wx:if="{{draft.loanType !== '商业贷款'}}"><view>公积金年利率（%）</view><input type="digit" value="{{draft.providentRate}}" data-field="providentRate" bindinput="edit" /></view>
+    <view class="field" wx:if="{{draft.loanType === '组合贷款'}}"><view>商贷占贷款比例（%）</view><input type="digit" value="{{draft.commercialShare}}" data-field="commercialShare" bindinput="edit" /></view>
+  </block>
+  <view class="heading">交易税费</view>
+  <view class="intro">按本次预算总价乘以各项有效税率测算。请按交易地、房屋情况和双方承担约定核实，确认本方无需承担的项目填 0。</view>
+  <view class="field" wx:for="{{taxFields}}" wx:key="field"><view>{{item.label}}（%）</view><input type="digit" value="{{draft[item.field]}}" data-field="{{item.field}}" bindinput="edit" placeholder="核实后填写" /></view>
+  <button class="confirm" bindtap="confirm">测算并确认报告预算</button>
+  <view wx:if="{{result.ready}}">
+    <view class="heading">贷款明细</view>
+    <view class="result" wx:for="{{result.loanRows}}" wx:key="label"><text>{{item.label}}</text><text>{{item.value}}</text></view>
+    <view class="heading">税费明细</view>
+    <view class="result" wx:for="{{result.taxRows}}" wx:key="label"><text>{{item.label}}</text><text>{{item.value}}</text></view>
+  </view>
+  <view class="feedback" wx:else>{{result.message}}</view>
+</view>

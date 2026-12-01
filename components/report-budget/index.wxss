@@ -1,0 +1,13 @@
+:host { display:block; margin: 20rpx 0; }
+.budget { box-sizing:border-box; width:100%; padding:26rpx; border: 1rpx solid #e4dff0; border-radius:24rpx; background:#fff; color:#352c50; }
+.title { font-size:34rpx; font-weight:700; }
+.heading { font-size:28rpx; font-weight:650; margin:28rpx 0 10rpx; }
+.intro,.feedback { font-size:24rpx; color:#665d78; line-height:1.55; margin:10rpx 0 14rpx; }
+.field,.result { display:flex; align-items:center; justify-content:space-between; gap:14rpx; font-size:26rpx; padding:14rpx 0; border-bottom:1rpx solid #edeaf3; }
+.field input { min-width:0; width:42%; text-align:right; background:#f7f5fa; border-radius:8rpx; padding:8rpx 12rpx; }
+.options { display:flex; gap:8rpx; margin:16rpx 0 8rpx; }
+.choice { flex:1; min-width:0; padding:0 4rpx; margin:0; font-size:24rpx; line-height:2.5; color:#574b70; background:#f2eff8; }
+.choice.active,.confirm { color:white; background:#584a7e; }
+.choice::after,.confirm::after { border:none; }
+.confirm { width:100% !important; margin:22rpx 0 0; font-size:28rpx; border-radius:14rpx; }
+.result { font-size:24rpx; } .result text:last-child { text-align:right; font-weight:600; }

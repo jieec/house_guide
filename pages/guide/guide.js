@@ -1,4 +1,5 @@
 const app = getApp()
+const finance = require('../../utils/report-finance.js')
 const reportExport = require('../../utils/report-export.js')
 const valuationClient = require('../../utils/valuation-client.js')
 const valuationResult = require('../../utils/valuation-result.js')
@@ -38,7 +39,7 @@ function methodNote(basis, saleWeight) {
     case 'recent_sales': return '仅采用近期成交（缺少挂牌样本）'
     case 'listings': return '挂牌P25×95%（无可用近期成交）'
     case 'community': return '小区参考均价×85%（样本不足）'
-    case 'v5_market': return 'V5市场轨：社区均价70%＋挂牌中位30%＋楼层/车位/位置修正'
+    case 'v5_market': return 'V5 市场轨，按可用价格样本及楼层、车位、位置修正计算'
     default: return '缺少估价样本'
   }
 }
@@ -93,15 +94,7 @@ Page({
   data: {
     tabs: ['基本信息', '价值分析', '购置建议', '工具使用'],
     activeTab: 0,
-    loanTypeOptions: ['商业贷款', '公积金贷款', '组合贷款'],
-    loanTermOptions: ['5年', '10年', '15年', '20年', '25年', '30年'],
-    repaymentOptions: ['等额本息', '等额本金'],
-    loanForm: {
-      loanType: '商业贷款', typeIndex: 0, totalPrice: '', downPayment: '30',
-      termYears: '30', termIndex: 5, repayment: '等额本息', repaymentIndex: 0,
-      commercialRate: '3.6', providentRate: '2.85', commercialShare: '50'
-    },
-    loanResult: { valid: false, summary: '待输入', message: '请输入房屋总价后测算', parts: [] },
+    ...finance.initialData,
     expandedAdvice: '',
     location: null,
     city: '',
@@ -149,7 +142,7 @@ Page({
     this._valuationSeq = (this._valuationSeq || 0) + 1
     this._pendingValuationId = null
     this._retryRequest = null
-    this.setData({ valuationReport: null, valuationLoading: false, valuationError: '', valuationDirty: true, valuationExportable: false })
+    this.setData({ ...finance.initialFinance(), valuationReport: null, valuationLoading: false, valuationError: '', valuationDirty: true, valuationExportable: false })
   },
   clearSelection() {
     this._loadSeq = (this._loadSeq || 0) + 1
@@ -185,89 +178,7 @@ Page({
     const index = Number(e.currentTarget.dataset.index)
     this.setData({ expandedTool: this.data.expandedTool === index ? -1 : index })
   },
-  onLoanInput(e) {
-    const field = e.currentTarget.dataset.field
-    this.setData({ ['loanForm.' + field]: e.detail.value })
-  },
-  onLoanTypeTap(e) {
-    const index = Number(e.currentTarget.dataset.index)
-    this.setData({ 'loanForm.typeIndex': index, 'loanForm.loanType': this.data.loanTypeOptions[index] })
-  },
-  onLoanTypeChange(e) {
-    const index = Number(e.detail.value)
-    this.setData({ 'loanForm.typeIndex': index, 'loanForm.loanType': this.data.loanTypeOptions[index] })
-  },
-  onLoanTermChange(e) {
-    const index = Number(e.detail.value)
-    const termYears = this.data.loanTermOptions[index].replace('年', '')
-    this.setData({ 'loanForm.termIndex': index, 'loanForm.termYears': termYears })
-  },
-  onRepaymentChange(e) {
-    const index = Number(e.detail.value)
-    this.setData({ 'loanForm.repaymentIndex': index, 'loanForm.repayment': this.data.repaymentOptions[index] })
-  },
-  calculateLoan() {
-    const result = this.calculateLoanResult(this.data.loanForm)
-    // 更新 tools 中贷款测算的显示值
-    const tools = this.data.report.tools || []
-    const loanToolIndex = tools.findIndex(t => t.loanCalculator)
-    if (loanToolIndex >= 0 && result.valid) {
-      tools[loanToolIndex].value = result.summary
-      tools[loanToolIndex].note = `${this.data.loanForm.totalPrice}万 · ${this.data.loanForm.loanType} · ${this.data.loanForm.termYears}年`
-    }
-    this.setData({ 
-      loanResult: result,
-      'report.tools': tools
-    })
-  },
-  calculateLoanResult(form) {
-    const totalPrice = num(form.totalPrice)
-    const downRate = Math.max(0, Math.min(100, num(form.downPayment)))
-    const years = Math.max(1, num(form.termYears))
-    const commercialRate = num(form.commercialRate)
-    const providentRate = num(form.providentRate)
-    if (!totalPrice) return { valid: false, summary: '待输入', message: '请输入房屋总价后测算', parts: [] }
-    const totalLoan = totalPrice * 10000 * (1 - downRate / 100)
-    let commercialLoan = totalLoan
-    let providentLoan = 0
-    if (form.loanType === '公积金贷款') {
-      commercialLoan = 0
-      providentLoan = totalLoan
-    } else if (form.loanType === '组合贷款') {
-      const share = Math.max(0, Math.min(100, num(form.commercialShare)))
-      commercialLoan = totalLoan * share / 100
-      providentLoan = totalLoan - commercialLoan
-    }
-    const calc = (principal, rate) => {
-      if (!principal) return { first: 0, last: 0, total: 0, interest: 0 }
-      const n = years * 12
-      const r = rate / 12 / 100
-      if (form.repayment === '等额本金') {
-        const first = principal / n + principal * r
-        const last = principal / n + principal / n * r
-        const total = principal + principal * r * (n + 1) / 2
-        return { first, last, total, interest: total - principal }
-      }
-      const monthly = r ? principal * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1) : principal / n
-      const total = monthly * n
-      return { first: monthly, last: monthly, total, interest: total - principal }
-    }
-    const commercial = calc(commercialLoan, commercialRate)
-    const provident = calc(providentLoan, providentRate)
-    const monthly = commercial.first + provident.first
-    const last = commercial.last + provident.last
-    const total = commercial.total + provident.total
-    return {
-      valid: true, summary: Math.round(monthly) + '元/月', message: '',
-      parts: [
-        { name: '贷款总额', value: Math.round(totalLoan / 10000) + '万元' },
-        { name: '首月月供', value: Math.round(monthly) + '元' },
-        { name: '末月月供', value: Math.round(last) + '元' },
-        { name: '累计还款', value: Math.round(total) + '元' },
-        { name: '支付利息', value: Math.round(total - totalLoan) + '元' }
-      ]
-    }
-  },
+  ...finance.pageMethods,
   toggleAdvice(e) {
     const index = Number(e.currentTarget.dataset.index)
     this.setData({ expandedAdvice: this.data.expandedAdvice === index ? -1 : index })
@@ -347,7 +258,7 @@ Page({
       this._retryRequest = null
       this._pendingValuationId = snapshot.status === 'processing' ? snapshot.valuationId : null
       this.rebuildReport(snapshot)
-      this.setData({ valuationReport: snapshot, valuationLoading: false, valuationDirty: !ready, valuationExportable: ready,
+      this.setData({ ...finance.initialFinance(snapshot), valuationReport: snapshot, valuationLoading: false, valuationDirty: !ready, valuationExportable: ready,
         valuationError: snapshot.status === 'failed' ? '评估未完成，请重新生成。' : '' })
     } catch (error) {
       if (!this.isCurrentValuation(seq, targetId, demo, scenario)) return
@@ -420,11 +331,7 @@ Page({
       this._reportFacts = { doc: JSON.parse(JSON.stringify(doc)), market }
       const report = this.rebuildReport()
       const updated = first(doc.updatedAt, doc.updated_at, doc.crawledAt, doc.crawled_at, doc.created_at)
-      const taxTool = report.tools.find(tool => tool.label === '交易税费参考')
-      const taxTotal = (taxTool && taxTool.parts || []).find(part => part.name === '计税总价')
-      const loanTotalPrice = taxTotal ? num(taxTotal.value) / 10000 : 0
-      const loanForm = loanTotalPrice && !this.data.loanForm.totalPrice ? { ...this.data.loanForm, totalPrice: String(loanTotalPrice) } : this.data.loanForm
-      this.setData({ loanForm, loanResult: this.calculateLoanResult(loanForm), loading: false,
+      this.setData({ loading: false,
         dataStatus: demo ? '本地演示数据 · 不代表真实房产' : (report.missing.length ? '已生成，后台有 ' + report.missing.length + ' 项数据缺失' : '后台数据完整'),
         updatedAt: updated ? String(updated).slice(0, 10) : '未记录' })
       if (demo) return this.runValuation()
@@ -463,7 +370,7 @@ Page({
     if (this.data.loading || this.data.valuationLoading || this.data.valuationDirty || this.data.valuationError || !readyValuation(this.data.valuationReport)) {
       return wx.showToast({ title: '请先完成当前小区评估', icon: 'none' })
     }
-    return reportExport.exportReport(this)
+    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
   },
 
   buildReport(doc, { sales = [], rents = [], auctionDeals = [] }, cityResult = {}, policies = [], competitorStats = [], valuation) {
@@ -490,10 +397,6 @@ Page({
       }
     })
     const layoutText = Object.entries(layoutCounts).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v + '套').join('｜')
-    const saleTotals = sales.map(it => {
-      const n = num(it.total_price)
-      return String(it.total_price || '').includes('万') ? n : (n > 10000 ? n / 10000 : n)
-    }).filter(Boolean)
     const rentsSqm = rents.map(it => {
       const rent = num(it.rent_month), area = num(it.area_sqm)
       return rent && area ? rent / area : 0
@@ -507,7 +410,6 @@ Page({
     const rentAvg = num(first(price.rentPerSqm, price.rent, avg(rentsSqm)))
     const auctionAvg = num(first(price.auctionPrice, doc.auction_avg_price, avg(auctionDeals.map(it => num(it.unit_price)))))
     const areaAvg = num(first(base.averageArea, doc.average_area, avg(saleAreas)))
-    const totalAvg = num(first(price.averageTotalPrice, avg(saleTotals), communityAvg && areaAvg ? communityAvg * areaAvg / 10000 : 0))
     const cityAvg = num(first(doc.city_avg_price, cityResult.price))
     const propertyType = first(base.propertyType, props['物业类型'], props['房屋性质'], doc.propertyType)
     const propertyForRule = propertyType || '住宅'
@@ -579,8 +481,8 @@ Page({
       ? serverBaseline.auctionUnitPrice
       : (localV5Auction || auctionAvg)
     const v5Feature = (hasValuation && serverBaseline.feature) || (localV5 && localV5.feature) || {}
-    const marketMethod = hasValuation && serverBaseline.ruleVersion === 'baseline-v5'
-      ? 'V5市场轨：社区均价70%＋挂牌中位30%＋楼层/车位/位置修正'
+    const marketMethod = hasValuation && /^baseline-v5(?:\.|$)/.test(serverBaseline.ruleVersion || '')
+      ? 'V5 市场轨，按可用价格样本及楼层、车位、位置修正计算'
       : (hasValuation && !serverBaseline.basis
         ? (serverBaseline.marketValue > 0 ? '后端报告的市场比较法明细' : '当前报告暂无方法明细')
         : methodNote(baselineBasis, hasValuation ? serverSale && serverSale.weight : saleWeight))
@@ -619,9 +521,6 @@ Page({
       ['房屋性质', propertyType], ['区域排名', areaRank], ['城市均价', cityAvg], ['小区均价', communityAvg],
       ['近期成交价', recentAvg], ['法拍成交价', auctionAvg], ['租金', rentAvg], ['历史价格趋势', history]]
       .forEach(row => { if (!row[1] || (Array.isArray(row[1]) && !row[1].length)) missing.push(row[0]) })
-    const totalYuan = totalAvg ? totalAvg * 10000 : 0
-    const deedRate = areaAvg && areaAvg <= 140 ? 0.01 : 0.015
-    const deedTax = totalYuan ? totalYuan * deedRate : 0
     const policyText = policies.map(it => first(it.summary, it.purchase_limit, it.tax)).filter(Boolean).join('；')
     const priceItems = [
       { key: 'city_average', label: '城市均价', amount: cityAvg, color: '#5B6E9E', note: cityResult.count ? cityResult.count + '条城市样本' : '' },
@@ -665,7 +564,7 @@ Page({
       { label: '容积率 / 绿化率', value: [first(bk.plot_ratio, base.plotRatio, props['容积率']), first(bk.greening_rate, base.greeningRatio, base.greenRate, props['绿化率'])].filter(Boolean).join(' / ') || '暂无数据' },
       { label: '车位配比', value: show(base.parking) },
       { label: '区域排名', value: show(areaRank) },
-      { label: '成交套数', value: show(sales.length, '套') },
+      { label: '在售样本', value: show(sales.length, '套') },
       { label: '贝壳参考均价', value: bk.avg_price ? bk.avg_price + ' 元/㎡' : '暂无数据' },
       { label: '挂牌率', value: bk.listing_rate ? (bk.listing_rate * 100).toFixed(1) + '%（在售 ' + (bk.listing_count || 0) + ' 套）' : '暂无数据' }
     ]
@@ -749,33 +648,12 @@ Page({
       ],
       advice: this.buildAdvice({
         propertyType: propertyForRule, rentRatio, investmentLine, areaAvg, priceDiff,
-        traffic, schools, hospitals, age, policyText, areaRank,
+        traffic, schools, hospitals, parks: poiNames(cats.park || [], 5, doc.city), age, policyText, areaRank,
         volume: sales.length, trendText, auctionAvg, recentAvg, communityAvg, cityAvg,
         evaluation, houseTypeText, listingAvg, rentCount: rents.length,
         rentAvg, remainingYears: num(first(price.remainingYears, base.remainingYears, doc.remainingYears, doc.landRemainingYears))
       }),
       tools: [
-        (() => {
-          // 自动计算贷款测算结果
-          const loanResult = this.calculateLoanResult(this.data.loanForm)
-          return {
-            label: '贷款测算', 
-            value: loanResult.valid ? loanResult.summary : '待输入', 
-            note: loanResult.valid ? `${this.data.loanForm.totalPrice}万 · ${this.data.loanForm.loanType} · ${this.data.loanForm.termYears}年` : '商业 / 公积金 / 组合贷款，支持两种还款方式',
-            loanCalculator: true, formula: '', parts: [], warning: '结果仅作预算参考，实际额度、利率和贷款年限以银行审批为准。'
-          }
-        })(),
-        {
-          label: '交易税费参考', value: show(deedTax ? Math.round(deedTax) : '', '元起'), note: '点击查看契税、增值税、个人所得税',
-          formula: '交易税费 = 契税 + 增值税及附加 + 个人所得税 + 其他费用',
-          parts: [
-            { name: '计税总价', value: show(totalYuan ? Math.round(totalYuan) : '', '元') },
-            { name: '契税', value: deedTax ? Math.round(totalYuan) + ' × ' + (deedRate * 100) + '% = ' + Math.round(deedTax) + '元' : '数据不足' },
-            { name: '增值税及附加', value: '需知道是否满2年；符合免征条件时可为0' },
-            { name: '个人所得税', value: '需知道是否满五唯一及原值；符合免征条件时可为0' },
-            { name: '登记/服务等费用', value: '以当地不动产登记及实际服务收费为准' }
-          ], warning: '当前按家庭唯一住房示例估算：面积≤140㎡按1%，面积＞140㎡按1.5%。实际税率还取决于家庭住房套数、房屋性质及交易时政策。'
-        },
         {
           label: '租售比', value: show(rentRatio ? rentRatio.toFixed(2) : '', '%'), note: '年租金收入 ÷ 购房价格',
           formula: '年租售比 = 月租金单价 × 12 ÷ 小区均价 × 100%',
@@ -841,38 +719,16 @@ Page({
     // ─── 辅助数据提取 ───────────────────────────────────────────
     const rentRatio = d.rentRatio || 0                       // 年租售比 %
     const areaAvg = d.areaAvg || 0                           // 平均面积 ㎡
-    const communityAvg = d.communityAvg || 0
     const evaluation = d.evaluation || 0                     // 评估价
     const auctionAvg = d.auctionAvg || 0                    // 法拍成交价
     const recentAvg = d.recentAvg || 0                      // 近期成交均价
-    const listingAvg = d.listingAvg || communityAvg
     const saleCount = d.volume || 0                          // 在售套数
     const rentCount = d.rentCount || 0                       // 在租套数
-    const trendUp = /上涨/.test(d.trendText || '')
-    const trendDown = /下跌/.test(d.trendText || '')
-
-    // 购置判断采用“收益法 + 市场比较法”，并把空置、运营和年限风险单独列出
-    const rentAvg = d.rentAvg || 0
-    const targetNetYield = /住宅/.test(d.propertyType || '') ? 3 : 4.5
-    const netRentRatio = rentRatio > 0 ? rentRatio * 0.75 : 0 // 预留约25%空置、税费、维修及管理损耗
-    const safePrice = rentAvg > 0 ? rentAvg * 12 * 0.75 / (targetNetYield / 100) : 0
-    const marketValues = [communityAvg, recentAvg, auctionAvg, evaluation].filter(v => v > 0)
-    const marketReference = marketValues.length ? marketValues.reduce((s, v) => s + v, 0) / marketValues.length : 0
-    const valuationSpread = marketReference && safePrice ? (safePrice - marketReference) / marketReference * 100 : 0
-    const remainingYears = d.remainingYears || 0
-    const termRisk = remainingYears > 0 && remainingYears < 25
-    const valueConclusion = !safePrice ? '租金或价格数据不足，暂不能给出安全入手价' :
-      safePrice >= marketReference * 1.05 ? '按净回报率测算，价格仍有安全垫' :
-      safePrice >= marketReference * 0.95 ? '收益法与市场比较法基本接近，建议按成交条件议价' :
-      '按净回报率测算，当前价格偏高，建议压价或放弃'
-
     // 可选字段，缺数据时为 0
     const hasSchool = (d.schools || []).length > 0
     const hasTraffic = (d.traffic || []).length > 0
     const hasHospital = (d.hospitals || []).length > 0
-    const poiScore = ((d.schools || []).length > 0 ? 1 : 0) +
-      ((d.traffic || []).length > 0 ? 1 : 0) +
-      ((d.hospitals || []).length > 0 ? 1 : 0)
+    const poiScore = Number(hasSchool) + Number(hasTraffic) + Number(hasHospital)
 
     // ─── 投资维度 ───────────────────────────────────────────────
 
@@ -888,13 +744,14 @@ Page({
       : rentCount >= 5 ? 11
       : rentCount >= 2 ? 7
       : rentCount >= 1 ? 4 : 0
-    const rentalScore = pct(rentalRatioScore + activeRent)
+    const percentOf = (earned, possible) => pct(100 * earned / possible)
+    const rentalScore = percentOf(rentalRatioScore + activeRent, 50)
 
-    // ② 销售指数：差价率 = (评估价 - 最低成交价) / 评估价
+    // ② 销售指数：差价率 = (评估价 - 参考成交均价) / 评估价
     // 差价 > 15% 为目标；满分 50 分
-    const lowestDeal = auctionAvg > 0 ? auctionAvg : (recentAvg > 0 ? recentAvg * 0.85 : 0)
-    const discountRate = (evaluation > 0 && lowestDeal > 0)
-      ? (evaluation - lowestDeal) / evaluation * 100 : 0
+    const referenceDeal = auctionAvg || recentAvg
+    const discountRate = (evaluation > 0 && referenceDeal > 0)
+      ? (evaluation - referenceDeal) / evaluation * 100 : 0
     const discountScore = discountRate >= 20 ? 35
       : discountRate >= 18 ? 30
       : discountRate >= 15 ? 26
@@ -902,12 +759,12 @@ Page({
       : discountRate >= 8 ? 14
       : discountRate >= 5 ? 8
       : discountRate > 0 ? 4 : 0
-    // 流动性：成交活跃，满分 15 分
+    // 在售样本覆盖，满分 15 分
     const activeSale = saleCount >= 20 ? 15
       : saleCount >= 10 ? 12
       : saleCount >= 5 ? 8
-      : saleCount >= 2 ? 5 : 2
-    const salesScore = pct(discountScore + activeSale)
+      : saleCount >= 2 ? 5 : saleCount === 1 ? 2 : 0
+    const salesScore = percentOf(discountScore + activeSale, 50)
 
     // ③ 融资指数：差价 > 20% 且挂牌 < 5 套
     const financeDiscount = discountRate >= 25 ? 40
@@ -915,18 +772,17 @@ Page({
       : discountRate >= 15 ? 24
       : discountRate >= 10 ? 14
       : discountRate > 0 ? 6 : 0
-    const scarceListing = saleCount < 5 ? 20
+    const scarceListing = !saleCount ? 0 : saleCount < 5 ? 20
       : saleCount < 10 ? 14
       : saleCount < 20 ? 8 : 0
-    const financeScore = pct(financeDiscount + scarceListing)
+    const financeScore = percentOf(financeDiscount + scarceListing, 60)
 
     // 投资维度综合分（三个子项各占权重）
     const investTotal = pct(rentalScore * 0.45 + salesScore * 0.30 + financeScore * 0.25)
 
     // ─── 自住维度 ───────────────────────────────────────────────
 
-    // ① 刚需型：地段配套 + 户型不大 + 学区
-    // 学区：3 分制
+    // 周边学校、面积与交通医疗分开评分。
     const schoolScore = hasSchool ? 30 : 0
     // 户型：面积 50-90㎡ 最佳，90-110㎡ 次之
     const areaRigidScore = areaAvg >= 50 && areaAvg <= 90 ? 28
@@ -934,8 +790,8 @@ Page({
       : areaAvg > 110 && areaAvg <= 144 ? 14
       : areaAvg > 0 ? 8 : 0
     // 地段配套（交通+医疗）
-    const areaInfraScore = poiScore >= 2 ? 22 : (poiScore === 1 ? 14 : 6)
-    const rigidScore = pct(schoolScore + areaRigidScore + areaInfraScore)
+    const areaInfraScore = hasTraffic && hasHospital ? 22 : (hasTraffic || hasHospital ? 14 : 0)
+    const rigidScore = percentOf(schoolScore + areaRigidScore + areaInfraScore, 80)
 
     // ② 改善型：平均面积大（>125㎡）+ 四房及以上 + 景观资源
     // 面积：125㎡+ 满分
@@ -945,25 +801,24 @@ Page({
       : areaAvg >= 110 ? 16
       : areaAvg >= 100 ? 10 : 0
     // 景观资源：公园/海边（数据来自 POI 或 keywords）
-    const landscapeKeywords = ['公园', '海', '景区', '高尔夫', '温泉', '游乐场', '景观', '江景', '湖景']
+    const landscapeKeywords = ['公园', '海边', '海景', '景区', '高尔夫', '温泉', '游乐场', '景观', '江景', '湖景']
     const houseTypeText = d.houseTypeText || ''
-    const hasLandscape = landscapeKeywords.some(k => houseTypeText.includes(k)) ? 20
-      : ((d.traffic || []).length > 0 ? 10 : 0)
+    const landscapeText = [houseTypeText, ...(d.parks || [])].join(' ')
+    const hasLandscape = landscapeKeywords.some(k => landscapeText.includes(k)) ? 20 : 0
     // 户型：四房及以上
-    const roomsImprove = /4室|5室|6室|复式|别墅/.test(houseTypeText) ? 18 : 8
-    const improveScore = pct(areaImproveScore + hasLandscape + roomsImprove)
+    const roomsImprove = /4室|5室|6室|复式|别墅/.test(houseTypeText) ? 18 : houseTypeText ? 8 : 0
+    const improveScore = percentOf(areaImproveScore + hasLandscape + roomsImprove, 70)
 
     // ③ 度假型：景观资源 + 景区/海边/公园附近
     // 靠海边/公园/景区/高尔夫/温泉/综合游乐场
-    const vacationKeywords = ['海', '公园', '景区', '高尔夫', '温泉', '游乐场', '江景', '湖景', '度假']
-    const vacationCount = vacationKeywords.filter(k => houseTypeText.includes(k)).length
+    const vacationCount = [...landscapeKeywords, '度假'].filter(k => landscapeText.includes(k)).length
     const vacationScenic = vacationCount >= 3 ? 45
       : vacationCount === 2 ? 36
       : vacationCount === 1 ? 28
-      : 12  // 无明确关键词但有配套基础分
+      : 0
     // 地段配套支撑
-    const vacationInfra = poiScore >= 1 ? 15 : 5
-    const vacationScore = pct(vacationScenic + vacationInfra)
+    const vacationInfra = poiScore >= 1 ? 15 : 0
+    const vacationScore = percentOf(vacationScenic + vacationInfra, 60)
 
     // 自住维度综合分（刚需 + 改善 + 度假）
     const liveTotal = pct(rigidScore * 0.40 + improveScore * 0.35 + vacationScore * 0.25)
@@ -1011,14 +866,14 @@ Page({
       },
       {
         name: '销售指数',
-        desc: '成交活跃 · 差价大',
+        desc: '在售样本 · 成交价差',
         score: salesScore,
         pct: 0,
         threshold: '差价率 > 15%',
         color: '#5B7F63',
         details: [
           { label: '评估价', value: evaluation > 0 ? Math.round(evaluation) + ' 元/㎡' : '暂无数据' },
-          { label: '最低成交/法拍', value: lowestDeal > 0 ? Math.round(lowestDeal) + ' 元/㎡' : '暂无数据' },
+          { label: auctionAvg ? '法拍成交均价' : '近期成交均价', value: referenceDeal > 0 ? Math.round(referenceDeal) + ' 元/㎡' : '暂无数据' },
           { label: '差价率', value: discountRate > 0 ? discountRate.toFixed(1) + '%' : '暂无数据', highlight: discountRate >= 15 },
           { label: '在售套数', value: saleCount > 0 ? saleCount + ' 套' : '暂无数据' }
         ]
@@ -1033,8 +888,8 @@ Page({
         details: [
           { label: '评估价', value: evaluation > 0 ? Math.round(evaluation) + ' 元/㎡' : '暂无数据' },
           { label: '差价率', value: discountRate > 0 ? discountRate.toFixed(1) + '%' : '暂无数据', highlight: discountRate >= 20 },
-          { label: '挂牌套数', value: saleCount > 0 ? saleCount + ' 套' : '暂无数据', highlight: saleCount < 5 },
-          { label: '融资判断', value: discountRate >= 20 && saleCount < 5 ? '✓ 符合融资标准' : '✗ 不符合融资标准' }
+          { label: '挂牌套数', value: saleCount > 0 ? saleCount + ' 套' : '暂无数据', highlight: saleCount > 0 && saleCount < 5 },
+          { label: '融资判断', value: discountRate >= 20 && saleCount > 0 && saleCount < 5 ? '✓ 符合融资标准' : '✗ 不符合融资标准' }
         ]
       }
     ]
@@ -1042,14 +897,14 @@ Page({
     const selfuseCats = [
       {
         name: '刚需型',
-        desc: '地段配套 · 户型不大 · 学区',
+        desc: '地段配套 · 户型面积 · 周边学校',
         score: rigidScore,
         pct: 0,
-        threshold: '50-110㎡ + 学区 + 交通',
+        threshold: '50–110㎡、周边学校及交通',
         color: '#7A5C93',
         details: [
           { label: '平均面积', value: areaAvg > 0 ? Math.round(areaAvg) + ' ㎡' : '暂无数据', highlight: areaAvg >= 50 && areaAvg <= 110 },
-          { label: '学区配套', value: hasSchool ? '✓ 有学校' : '✗ 未找到学校' },
+          { label: '周边学校', value: hasSchool ? '有学校记录，入学资格待核实' : '暂无学校记录' },
           { label: '交通配套', value: hasTraffic ? '✓ 有交通' : '△ 无交通数据' },
           { label: '医疗配套', value: hasHospital ? '✓ 有医院' : '△ 无医院数据' }
         ]
@@ -1064,7 +919,7 @@ Page({
         details: [
           { label: '平均面积', value: areaAvg > 0 ? Math.round(areaAvg) + ' ㎡' : '暂无数据', highlight: areaAvg >= 125 },
           { label: '户型文本', value: houseTypeText || '暂无数据' },
-          { label: '景观资源', value: /公园|海|景区|高尔夫|温泉|江景|湖景/.test(houseTypeText) ? '✓ 有景观标签' : '△ 无明确景观' },
+          { label: '景观资源', value: hasLandscape ? '✓ 有景观标签' : '△ 无明确景观' },
           { label: '判断标准', value: areaAvg >= 125 && /4室|5室/.test(houseTypeText) ? '✓ 符合改善型' : '△ 需进一步核实' }
         ]
       },
@@ -1090,13 +945,13 @@ Page({
     return {
       investment: {
         totalScore: investTotal,
-        level: levelText(investTotal),
+        level: rentRatio || rentCount || saleCount || evaluation && referenceDeal ? levelText(investTotal) : '资料不足',
         pieBg: buildPie(investmentCats),
         categories: investmentCats
       },
       selfuse: {
         totalScore: liveTotal,
-        level: levelText(liveTotal),
+        level: areaAvg || poiScore || houseTypeText || hasLandscape ? levelText(liveTotal) : '资料不足',
         pieBg: buildPie(selfuseCats),
         categories: selfuseCats
       }

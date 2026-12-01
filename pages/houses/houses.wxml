@@ -11,14 +11,14 @@
       </view>
     </view>
 
-    <button class="batch-properties-entry" bindtap="goBatchProperties">
+    <view class="batch-properties-entry" aria-role="link" hover-class="batch-properties-entry-hover" bindtap="goBatchProperties">
       <view class="city-icon"><view class="ic ic-building"></view></view>
       <view class="batch-properties-entry-body">
         <view class="batch-properties-entry-title">批量物业</view>
         <view class="batch-properties-entry-description">查看酒店、公寓和厂房</view>
       </view>
       <view class="ic ic-arrow-right"></view>
-    </button>
+    </view>
 
     <view class="city-card animated" bindtap="openCityPanel">
       <view class="city-icon"><view class="ic ic-building"></view></view>

@@ -125,6 +125,7 @@
 </view>
 
 <view class="btn-primary" bindtap="save">保存分析结果</view>
+<report-budget id="report-budget" draft="{{financeDraft}}" result="{{financeView}}" bind:edit="onBudgetEdit" bind:confirm="onBudgetConfirm" />
 <view class="report-export-area">
   <view class="report-export-title">汇总当前购房分析</view>
   <view class="report-export-subtitle">将四个部分整理为一份 PDF 报告</view>

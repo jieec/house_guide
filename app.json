@@ -16,7 +16,7 @@
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "custom": true,
-    "list": [{"pagePath":"pages/index/index","text":"首页"},{"pagePath":"pages/houses/houses","text":"房源"},{"pagePath":"pages/guide/guide","text":"指南"},{"pagePath":"pages/mine/mine","text":"我的"}]
+    "list": [{"pagePath":"pages/index/index","text":"首页"},{"pagePath":"pages/houses/houses","text":"房源"},{"pagePath":"pages/guide/guide","text":"评估"},{"pagePath":"pages/mine/mine","text":"我的"}]
   },
   "style": "v2",
   "permission": {"scope.userLocation": {"desc": "用于定位您所在城市，展示当地房源和小区"}},

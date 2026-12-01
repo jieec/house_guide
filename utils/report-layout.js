@@ -4,7 +4,10 @@ const W = 750, H = 1061, M = 48, CW = W - M * 2, BOTTOM = 979
 const C = { ink: '#2A2846', deep: '#372C57', purple: '#52467B', muted: '#6C6A8E', pale: '#F6F5FC', tint: '#EFECFA', lavender: '#E7E3F6', line: '#D8D3EC', white: '#FFFFFF', warning: '#8A5A2B' }
 const font = (size, bold, serif) => (bold ? 'bold ' : '') + size + 'px ' + (serif ? '"WenKai","STKaiti","KaiTi",' : '') + '"PingFang SC","Microsoft YaHei",sans-serif'
 
+const { valuationPages } = require('./valuation-layout.js')
+
 function buildPages(ctx, data) {
+  if (data.valuationSnapshot) return valuationPages(ctx, data, font)
   const pages = []
   let page, y, sectionName = '', sectionNumber = ''
   const add = cmd => page.commands.push(cmd)
@@ -48,12 +51,6 @@ function buildPages(ctx, data) {
     multiline(ls, M + 18, y + 8, 18, C.purple, true)
     y += ls.length * 27 + 28
   }
-  function rowHeight(item) {
-    const label = lines(item.label || '项目', 156, 16)
-    const vals = lines(item.value, CW - 220, item.emphasis ? 20 : 17, !!item.emphasis)
-    const notes = item.note ? lines(item.note, CW - 220, 14) : []
-    return Math.max(label.length, vals.length + notes.length, 1) * 27 + 34
-  }
   function row(item) {
     if (!item || item.value === undefined || item.value === null) return
     const label = lines(item.label || '项目', 156, 16)
@@ -88,16 +85,6 @@ function buildPages(ctx, data) {
     text(title, x + 20, yy + 18, 16, C.muted)
     text(score === '' || score == null ? '—' : score + ' 分', x + 20, yy + 48, 44, C.deep, false, true)
     multiline(ls, x + 20, yy + 112, 16, C.purple)
-  }
-  function valuationCard(x, yy, width, title, display, note) {
-    const vals = lines(display, width - 36, 32, false, true)
-    const notes = lines(note, width - 36, 15)
-    const h = 62 + vals.length * 48 + notes.length * 22.5
-    rect(x, yy, width, h, C.tint, 20)
-    text(title, x + 18, yy + 16, 16, C.muted)
-    let cy = multiline(vals, x + 18, yy + 48, 32, C.deep, false, true) + 8
-    multiline(notes, x + 18, cy, 15, C.purple)
-    return h
   }
   function infoCards(items) {
     for (let i = 0; i < items.length;) {
@@ -156,16 +143,9 @@ function buildPages(ctx, data) {
   text('生成日期  ' + (data.generatedAt || new Date().toISOString().slice(0, 10)), M, y, 14, C.muted); y += 40
   const summary = data.summary || {}
   ensure(210)
-  if (data.valuationSummary) {
-    const summary = data.valuationSummary, w = (CW - 18) / 2
-    const left = valuationCard(M, y, w, '当前采用单价 · 元/㎡', summary.unitPrice, summary.source)
-    const right = valuationCard(M + w + 18, y, w, '采用总价', summary.totalPrice, summary.status)
-    y += Math.max(left, right) + 24
-  } else {
-    scoreCard(M, y, (CW - 18) / 2, '投资参考', summary.investmentScore, summary.investmentLevel)
-    scoreCard(M + (CW + 18) / 2, y, (CW - 18) / 2, '自住参考', summary.selfuseScore, summary.selfuseLevel)
-    y += 180
-  }
+  scoreCard(M, y, (CW - 18) / 2, '投资参考', summary.investmentScore, summary.investmentLevel)
+  scoreCard(M + (CW + 18) / 2, y, (CW - 18) / 2, '自住参考', summary.selfuseScore, summary.selfuseLevel)
+  y += 180
   const highlights = (data.chart || []).filter(it => ['小区均价', '评估价格', '城市均价'].includes(it.label))
   if (highlights.length) {
     ensure(120)
@@ -212,10 +192,6 @@ function buildPages(ctx, data) {
         y += h + 12
       }
       items = items.slice(data.chart.length)
-      // Keep short structured price details together instead of leaving only a
-      // review warning on a continuation page after the chart.
-      const detailHeight = 55 + items.reduce((total, item) => total + rowHeight(item), 0)
-      if (data.valuationSnapshot && detailHeight <= BOTTOM - 142 && y + detailHeight > BOTTOM) newPage(true)
       group('价格明细')
     }
     for (const item of items) {

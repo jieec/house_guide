@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "当前房源分析"
+  "navigationBarTitleText": "当前房源分析",
+  "usingComponents": {
+    "report-budget": "/components/report-budget/index"
+  }
 }

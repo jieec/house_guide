@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "单套房产估价",
   "usingComponents": {
-    "valuation-panel": "/components/valuation-panel/index"
+    "valuation-panel": "/components/valuation-panel/index",
+    "report-budget": "/components/report-budget/index"
   }
 }

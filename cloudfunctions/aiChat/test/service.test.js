@@ -45,7 +45,7 @@ test('full pipeline reads server data, validates JSON, stores a snapshot, and re
   assert.equal(result.report.effectiveUnitPrice, 19835)
   assert.equal(result.report.totalPriceYuan, 1785150)
   assert.equal(result.report.baseline.basis, 'listings')
-  assert.equal(result.report.versions.rule, 'baseline-v5')
+  assert.equal(result.report.versions.rule, 'baseline-v5.1')
   assert.equal(result.report.effectiveSource, 'model')
   assert.equal(modelCalls(), 1)
   const stored = db.records.valuation_reports[0]

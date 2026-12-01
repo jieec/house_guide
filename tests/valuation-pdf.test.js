@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const exporter = require('../utils/report-export')
 const layout = require('../utils/report-layout')
+const { createFinanceDraft, confirmFinance } = require('../utils/report-finance')
 const { toValuationView } = require('../utils/valuation-result')
 const { createValuationService } = require('../cloudfunctions/aiChat/lib/service')
 const { memoryDb } = require('../cloudfunctions/aiChat/test/helpers/memory-db')
@@ -20,6 +21,11 @@ function fixture(extra = {}) {
     generatedAt: '2026-11-17T08:00:00.000Z', dataQuality: { asOfDate: '2026-11-17' },
     ...extra
   }
+}
+function withBudget(valuationReport) {
+  const data = { valuationReport, financeDraft: { ...createFinanceDraft(valuationReport), priceWan: '234', deedRate: '1', vatRate: '0', incomeRate: '1' } }
+  data.financeConfirmation = confirmFinance(data)
+  return data
 }
 function measureContext() {
   return { font: '', measureText(text) { const size = Number((this.font.match(/(\d+)px/) || [0, 18])[1]); return { width: Array.from(String(text)).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? size : size * .56), 0) } } }
@@ -193,7 +199,7 @@ function platform({ mutate, failCapture = false } = {}) {
 }
 
 test('actual export path freezes the visible report, creates A4 PDF, and ignores duplicate taps', async () => {
-  const page = { data: { valuationReport: fixture(), valuationLoading: false, valuationDirty: false, valuationError: '' } }
+  const page = { data: withBudget(fixture()) }
   const env = platform({ mutate: () => { page.data.valuationReport.target.name = 'LATE_REPLACEMENT'; page.data.valuationReport.effectiveUnitPrice = 1 } })
   const [result] = await Promise.all([exporter.exportReport(page), exporter.exportReport(page)])
   assert.equal(result.ok, true)
@@ -203,7 +209,7 @@ test('actual export path freezes the visible report, creates A4 PDF, and ignores
   assert.match(body, /^%PDF-1\.4/)
   assert.match(body, /MediaBox \[0 0 595\.28 841\.89\]/)
   assert.equal(env.painted.includes('LATE_REPLACEMENT'), false)
-  assert.ok(env.painted.includes('26000'))
+  assert.ok(env.painted.includes('26,000'))
   assert.equal(env.canvas.width, 1)
   assert.equal(env.deleted.length, (body.match(/\/Type \/Page \/Parent/g) || []).length)
   assert.equal(env.errors.length, 0)
@@ -223,11 +229,92 @@ test('export refuses stale, pending or failed data before drawing any document',
 
 test('a capture failure cleans up generated images and restores canvas for the next export', async () => {
   const env = platform({ failCapture: true })
-  const page = { data: { valuationReport: fixture() } }
+  const page = { data: withBudget(fixture()) }
   const result = await exporter.exportReport(page)
   assert.equal(result.ok, false)
+  assert.match(result.error, /模拟截图失败/)
   assert.equal(env.opened.length, 0)
   assert.equal(env.files.has('/page-0.jpg'), false)
   assert.equal(env.canvas.width, 1)
   assert.equal(page._exportingReport, false)
+})
+
+test('typical valuation is four bounded A4 pages with price, factors, recent evidence, scenarios and confirmed budget', () => {
+  const r = fixture({ communityFacts: { address: '样例路12号', buildYear: 2016, householdCount: '860户', buildingCount: '37栋', parking: '1.2:1' },
+    market: { communityAvg: 25200, schoolDistance: 600, roomComparison: { targetBedrooms: 3, matchedCount: 1, usedCount: 1, evidenceIds: ['ev_demo_1'] } },
+    baseline: { marketBase: 25500, feature: { adjustmentPct: '1.1%' }, factors: [{ key: 'rooms', label: '居室户型', value: '3 室', effect: '同居室选样', detail: '优先选择同小区普通成交。' }] } })
+  const data = exporter.collect({ data: withBudget(r) })
+  const pages = layout.buildPages(measureContext(), data)
+  const texts = pages.map(page => page.commands.filter(c => c.type === 'text').map(c => c.text).join(''))
+  assert.equal(texts.length, 4)
+  for (const fact of ['样例路12号', '26,000', '234.00 万元', '2340000 元', '25200 元/㎡', '1.2:1', '10 年', '同居室选样']) assert.ok(texts[0].includes(fact), fact)
+  for (const fact of ['普通成交', '25800 元/㎡', 'ev_demo_1', '距数据时点 7 天']) assert.ok(texts[1].includes(fact), fact)
+  for (const use of ['刚需自住', '改善置换', '出租持有']) assert.ok(texts[2].includes(use))
+  for (const fact of ['预算总价', '贷款本金', '契税', '增值税及附加', '三项税费合计', '0% · 0 元']) assert.ok(texts[3].includes(fact), fact)
+  assert.ok(texts[0].includes('37栋 · 860户'))
+  assert.doesNotMatch(texts[0], /户\s*户|栋\s*栋/)
+})
+
+test('unconfirmed and changed budgets block PDF before canvas capture', async () => {
+  const env = platform()
+  const data = withBudget(fixture())
+  data.financeDraft.deedRate = '0'
+  for (const current of [data, { valuationReport: fixture() }]) {
+    const result = await exporter.exportReport({ data: current })
+    assert.equal(result.ok, false)
+    assert.match(result.error, /贷款|预算/)
+  }
+  assert.equal(env.painted.length, 0)
+  assert.equal(env.opened.length, 0)
+})
+
+test('PDF includes verified community scores only when the visible guide matches the report', () => {
+  const r = fixture()
+  const advice = { selfuse: { totalScore: 76, level: '较适合', categories: [{ name: '刚需型', score: 82 }] } }
+  const doc = (valuationReport, valuationId) => allText(exporter.collect({ data: { valuationReport, report: { valuationId, advice } } }))
+  assert.doesNotMatch(doc(r, r.valuationId), /刚需型 82/)
+  r.target.type = 'community'
+  assert.doesNotMatch(doc(r, 'different'), /刚需型 82/)
+  assert.match(doc(r, r.valuationId), /自住综合 76 分 · 较适合 刚需型 82 分/)
+})
+
+test('manual reports use only confirmed loan parameters and tax amounts in the budget section', () => {
+  const saved = { basic: { communityName: '手工房源', avgPrice: '12000', tax: 'OLD_TAX' }, finance: { loanAmount: 'OLD_LOAN', rate: 'OLD_RATE' } }
+  global.wx = { getStorageSync: key => saved[key] || {} }
+  const d = { form: saved.basic, loanAmount: 'PAGE_LOAN', rate: 'PAGE_RATE', financeDraft: {
+    ...createFinanceDraft(), priceWan: '100', downPayment: '100', deedRate: '0', vatRate: '0', incomeRate: '0'
+  } }
+  d.financeConfirmation = confirmFinance(d)
+  const out = allText(exporter.collect({ data: d }))
+  assert.match(out, /小区均价 12000/)
+  assert.match(out, /全款 · 无贷款/)
+  assert.match(out, /三项税费合计 0 元/)
+  assert.doesNotMatch(out, /OLD_|PAGE_|financeDraft|financeConfirmation/)
+})
+
+test('same-bedroom comparables and rent budget derive from their own evidence categories', () => {
+  const r = fixture({
+    market: { roomComparison: { targetBedrooms: 3, evidenceIds: ['same'], matchedCount: 1, usedCount: 1 } },
+    evidence: [
+      { id: 'same', kind: 'sale_deal', bedrooms: 3, areaSqm: 110, unitPrice: 20000, date: '2026-11-10' },
+      { id: 'other', kind: 'sale_deal', bedrooms: 2, areaSqm: 90, unitPrice: 90000, date: '2026-11-15' },
+      { id: 'recent-two', kind: 'listing', bedrooms: 2, unitPrice: 50000, date: '2026-11-16' },
+      { id: 'older-three', kind: 'listing', bedrooms: 3, unitPrice: 24500, date: '2026-11-01' },
+      { id: 'rent', kind: 'rent', unitPrice: 50, areaSqm: 92, date: '2026-11-09' }
+    ]
+  })
+  const data = exporter.collect({ data: withBudget(r) })
+  assert.ok(data.sections[1].items.some(it => it.note && it.note.includes('older-three')))
+  assert.ok(!data.sections[1].items.some(it => it.note && it.note.includes('recent-two')))
+  const third = data.sections[2].items.map(it => it.value).join('')
+  for (const v of ['20000 元/㎡', '高 6000 元/㎡（30%）', '比本套大 20 ㎡', '距估价数据时点 7 天', '1 条租赁挂牌', '整套报价月租约 4500 元', '年化毛租售比约 2.31%']) assert.ok(third.includes(v), v)
+})
+
+test('wrapped report rows keep dates and ordinary closing punctuation with their text', () => {
+  const source = exporter.collect({ data: withBudget(fixture()) })
+  const text = '核'.repeat(31) + '2026-07-29。'
+  source.sections = [{ number: '03', title: '样本时点', items: [{ group: '成交日期', label: '明细', value: text }] }]
+  const lines = layout.buildPages(measureContext(), source).flatMap(p => p.commands.filter(c => c.type === 'text').map(c => c.text))
+  assert.ok(lines.includes('2026-07-29。'))
+  assert.ok(!lines.includes('。'))
 })

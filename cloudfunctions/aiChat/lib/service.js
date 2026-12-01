@@ -10,7 +10,7 @@ const { createRepository, canonical, digest, reportId } = require('./repository'
 const PURPOSES = ['investment', 'rigid', 'improvement']
 const OVERRIDES = {
   areaSqm: [0.01, 1000000], floor: [-10, 300], totalFloors: [1, 300],
-  rooms: [0, 100], buildYear: [1800, 2200], orientation: 60, decoration: 120,
+  ceilingHeightM: [0, 20], rooms: [0, 100], buildYear: [1800, 2200], orientation: 60, decoration: 120,
   occupancy: 120, deliveryStatus: 200, elevator: 'boolean'
 }
 const ERRORS = {
@@ -72,7 +72,8 @@ function normalizeRequest(event, currentYear) {
     for (const [key, value] of Object.entries(event.overrides)) {
       const rule = OVERRIDES[key]
       if (Array.isArray(rule)) {
-        if (typeof value !== 'number' || !Number.isFinite(value) || value < rule[0] || value > rule[1] || (key !== 'areaSqm' && !Number.isInteger(value))) throw fail('INVALID_REQUEST')
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < rule[0] || value > rule[1] || (!['areaSqm', 'ceilingHeightM'].includes(key) && !Number.isInteger(value))) throw fail('INVALID_REQUEST')
+        if (key === 'ceilingHeightM' && value <= 0) throw fail('INVALID_REQUEST')
         if (key === 'buildYear' && value > currentYear + 10) throw fail('INVALID_REQUEST')
       } else if (rule === 'boolean') {
         if (typeof value !== 'boolean') throw fail('INVALID_REQUEST')
@@ -154,6 +155,7 @@ function createValuationService(options) {
       const area = context.target.type === 'house' ? context.target.areaSqm : null
       const result = {
         schemaVersion: '1.0', status, target: context.target, purpose: request.purpose,
+        market: context.market, communityFacts: context.communityFacts || {},
         baselineUnitPrice: baseline.unitPrice, modelUnitPrice: accepted ? accepted.unitPrice : null,
         effectiveUnitPrice: effective, effectiveSource: effective === null ? null : useModel ? 'model' : 'rule',
         totalPriceYuan: effective && area > 0 ? Math.round(effective * area) : null,
@@ -168,7 +170,7 @@ function createValuationService(options) {
         generatedAt: now().toISOString()
       }
       // Persist explicit fields only. Never expose raw provider responses or secrets.
-      const snapshot = { target: context.target, market: context.market, evidence: context.evidence,
+      const snapshot = { target: context.target, communityFacts: context.communityFacts || {}, market: context.market, evidence: context.evidence,
         missingFields: context.missingFields, knowledge: knowledge.items, config: { ...config, apiKey: undefined } }
       const safeSnapshot = JSON.parse(JSON.stringify(snapshot))
       await storage(() => repository.finish(id, { status, result, inputSnapshot: safeSnapshot, inputHash: digest(canonical(safeSnapshot)),

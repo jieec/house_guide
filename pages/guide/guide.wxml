@@ -5,7 +5,7 @@
   <view class="guide-main">
     <view class="page-heading animated">
       <view>
-        <view class="eyebrow">GUIDE / REPORT</view>
+        <view class="eyebrow">VALUATION / REPORT</view>
         <view class="page-title">小区报告</view>
         <view class="page-subtitle">小区参考单价与配套分析，不代表具体单套房估值</view>
       </view>
@@ -183,7 +183,7 @@
           <view class="score-tile"><view class="metric-label">自住参考</view><view class="score-tile-number">{{report.advice.selfuse.totalScore}}<text>分</text></view><view class="score-tile-level">{{report.advice.selfuse.level}}</view></view>
         </view>
         <view class="section-title">自动购置建议</view>
-        <view class="score-explainer">综合分按现有权重计算；环图和进度条展示各分项分数在分项合计中的占比。</view>
+        <view class="score-explainer">各用途按自身满分折算为百分制。环图展示分项占比，进度条展示该用途的适配分。</view>
 
         <!-- 维度一：投资 -->
         <view class="dimension-card">
@@ -240,7 +240,7 @@
                 </view>
                 <view class="cat-arrow {{expandedAdvice === 'inv-' + index ? 'is-open' : ''}}"><view class="ic ic-chevron"></view></view>
               </view>
-              <view class="score-track"><view class="score-fill" style="width: {{item.pct}}%; background: {{item.color}};"></view></view>
+              <view class="score-track"><view class="score-fill" style="width: {{item.score}}%; background: {{item.color}};"></view></view>
               <view class="cat-card-body" wx:if="{{expandedAdvice === 'inv-' + index}}">
                 <view class="cat-threshold">判断标准：{{item.threshold}}</view>
                 <view class="cat-detail-row" wx:for="{{item.details}}" wx:for-item="det" wx:key="label">
@@ -307,7 +307,7 @@
                 </view>
                 <view class="cat-arrow {{expandedAdvice === 'live-' + index ? 'is-open' : ''}}"><view class="ic ic-chevron"></view></view>
               </view>
-              <view class="score-track"><view class="score-fill" style="width: {{item.pct}}%; background: {{item.color}};"></view></view>
+              <view class="score-track"><view class="score-fill" style="width: {{item.score}}%; background: {{item.color}};"></view></view>
               <view class="cat-card-body" wx:if="{{expandedAdvice === 'live-' + index}}">
                 <view class="cat-threshold">判断标准：{{item.threshold}}</view>
                 <view class="cat-detail-row" wx:for="{{item.details}}" wx:for-item="det" wx:key="label">
@@ -323,7 +323,8 @@
       </view>
 
       <view wx:if="{{activeTab === 3}}">
-        <view class="section-title">自动测算</view>
+        <block wx:if="{{valuationExportable}}"><report-budget id="report-budget" draft="{{financeDraft}}" result="{{financeView}}" bind:edit="onBudgetEdit" bind:confirm="onBudgetConfirm" /></block>
+        <view class="section-title">其他测算</view>
         <block wx:for="{{report.tools}}" wx:key="label">
           <view class="tool-card {{expandedTool === index ? 'expanded' : ''}}" wx:if="{{item.enabled !== false}}">
           <view class="tool-summary" data-index="{{index}}" bindtap="toggleTool">
@@ -337,67 +338,10 @@
             </view>
           </view>
           <view class="tool-detail" wx:if="{{expandedTool === index}}">
-            <block wx:if="{{item.loanCalculator}}">
-              <view class="loan-panel">
-                <view class="loan-panel-head">
-                  <view>
-                    <view class="loan-panel-title">房贷计算器</view>
-                    <view class="loan-panel-subtitle">根据房屋总价、首付和利率估算月供</view>
-                  </view>
-                  <view class="loan-panel-badge">仅供参考</view>
-                </view>
-                <view class="loan-type-tabs">
-                  <view class="loan-type-tab {{loanForm.loanType === item ? 'active' : ''}}" wx:for="{{loanTypeOptions}}" wx:key="*this" data-index="{{index}}" bindtap="onLoanTypeTap">{{item}}</view>
-                </view>
-                <view class="loan-form">
-                  <view class="loan-section-title">基础信息</view>
-                  <view class="form-row prominent-row">
-                    <view class="form-label"><view>房屋总价</view><view class="form-hint">单位：万元</view></view>
-                    <view class="field-control"><input class="form-input" type="digit" value="{{loanForm.totalPrice}}" data-field="totalPrice" bindinput="onLoanInput" placeholder="请输入总价" /><text class="field-unit">万元</text></view>
-                  </view>
-                  <view class="form-row">
-                    <view class="form-label"><view>首付比例</view><view class="form-hint">首付越高，贷款越少</view></view>
-                    <view class="field-control"><input class="form-input" type="digit" value="{{loanForm.downPayment}}" data-field="downPayment" bindinput="onLoanInput" placeholder="30" /><text class="field-unit">%</text></view>
-                  </view>
-                  <view class="form-row">
-                    <view class="form-label">贷款期限</view>
-                    <picker class="field-picker-wrap" mode="selector" range="{{loanTermOptions}}" value="{{loanForm.termIndex}}" bindchange="onLoanTermChange"><view class="form-picker"><text>{{loanForm.termYears}}年</text><view class="ic ic-chevron picker-arrow"></view></view></picker>
-                  </view>
-                  <view class="form-row">
-                    <view class="form-label">还款方式</view>
-                    <picker class="field-picker-wrap" mode="selector" range="{{repaymentOptions}}" value="{{loanForm.repaymentIndex}}" bindchange="onRepaymentChange"><view class="form-picker"><text>{{loanForm.repayment}}</text><view class="ic ic-chevron picker-arrow"></view></view></picker>
-                  </view>
-                  <view class="loan-section-title rate-title">利率设置</view>
-                  <view class="form-row" wx:if="{{loanForm.loanType !== '公积金贷款'}}">
-                    <view class="form-label"><view>商业贷款利率</view><view class="form-hint">年利率</view></view>
-                    <view class="field-control"><input class="form-input" type="digit" value="{{loanForm.commercialRate}}" data-field="commercialRate" bindinput="onLoanInput" /><text class="field-unit">%</text></view>
-                  </view>
-                  <view class="form-row" wx:if="{{loanForm.loanType !== '商业贷款'}}">
-                    <view class="form-label"><view>公积金贷款利率</view><view class="form-hint">年利率</view></view>
-                    <view class="field-control"><input class="form-input" type="digit" value="{{loanForm.providentRate}}" data-field="providentRate" bindinput="onLoanInput" /><text class="field-unit">%</text></view>
-                  </view>
-                  <view class="form-row" wx:if="{{loanForm.loanType === '组合贷款'}}">
-                    <view class="form-label"><view>商贷占比</view><view class="form-hint">剩余为公积金贷款</view></view>
-                    <view class="field-control"><input class="form-input" type="digit" value="{{loanForm.commercialShare}}" data-field="commercialShare" bindinput="onLoanInput" /><text class="field-unit">%</text></view>
-                  </view>
-                  <button class="calculate-button" bindtap="calculateLoan">开始计算</button>
-                </view>
-                <view class="loan-result">
-                  <view class="loan-result-head"><view class="loan-result-title">预计月供</view><view class="loan-monthly">{{loanResult.summary}}</view></view>
-                  <view class="loan-result-message" wx:if="{{loanResult.message}}">{{loanResult.message}}</view>
-                  <view class="loan-result-grid" wx:if="{{loanResult.valid}}">
-                    <view class="loan-result-item" wx:for="{{loanResult.parts}}" wx:for-item="part" wx:key="name"><view class="part-name">{{part.name}}</view><view class="part-value">{{part.value}}</view></view>
-                  </view>
-                </view>
-                <view class="tool-warning">{{item.warning}}</view>
-              </view>
-            </block>
-            <block wx:else>
               <view class="formula-box"><view class="formula-title">计算公式</view><view class="formula-text">{{item.formula}}</view></view>
               <view class="part-title">计算过程</view>
               <view class="part-row" wx:for="{{item.parts}}" wx:for-item="part" wx:key="name"><view class="part-name">{{part.name}}</view><view class="part-value">{{part.value}}</view></view>
               <view class="tool-warning">{{item.warning}}</view>
-            </block>
           </view>
         </view>
         </block>
@@ -415,7 +359,7 @@
     <view class="report-export-title">导出当前小区评估快照</view>
     <view class="report-export-subtitle">{{valuationReport ? '报告编号：' + valuationReport.valuationId : '先生成结构化评估，再导出与页面一致的结果。'}}</view>
     <view class="report-export-subtitle" wx:if="{{demoMode}}">PDF 将标明本地演示数据。</view>
-    <button class="report-export-button" bindtap="exportPdf" disabled="{{!valuationExportable || valuationLoading || valuationDirty || valuationError}}">生成 PDF 报告</button>
+    <button class="report-export-button" bindtap="exportPdf" disabled="{{!valuationExportable || valuationLoading || valuationDirty || valuationError}}">{{valuationExportable && !financeView.ready ? '去完成贷款和税费测算' : '生成 PDF 报告'}}</button>
   </view>
   <canvas id="pdfCanvas" type="2d" class="pdf-canvas"></canvas>
 </view>

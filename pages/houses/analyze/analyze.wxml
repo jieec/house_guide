@@ -52,7 +52,7 @@
     <valuation-panel report="{{valuationReport}}" loading="{{valuationLoading}}" error="{{valuationError}}" bind:retry="runValuation" />
     <view class="card animated" style="animation-delay: 0.15s">
       <view class="card-title">分析参数</view>
-      <view class="card-sub">房源数据用于预算测算；修改面积或目的后，需要重新生成估价报告。</view>
+      <view class="card-sub">补录的面积、居室数和建筑层高随估价请求提交。修改后请重新生成报告。</view>
       <view class="form-row">
         <view class="form-label">购房目的</view>
         <picker class="form-input-wrap" range="{{purposes}}" value="{{purposeIndex}}" bindchange="onPurpose" disabled="{{exportingReport}}">
@@ -72,30 +72,12 @@
         <input class="form-input" type="digit" placeholder="缺失时请人工核实补录" value="{{area}}" data-field="area" bindinput="onInput" disabled="{{exportingReport}}" />
       </view>
       <view class="form-row">
-        <view class="form-label">本人年龄</view>
-        <input class="form-input" type="number" value="{{age}}" data-field="age" bindinput="onInput" disabled="{{exportingReport}}" />
+        <view class="form-label">居室数（选填）</view>
+        <input class="form-input" type="number" placeholder="{{item.rooms || '按实测填写，如 3'}}" value="{{roomOverride}}" data-field="roomOverride" bindinput="onInput" disabled="{{exportingReport}}" />
       </view>
       <view class="form-row">
-        <view class="form-label">利率(%)</view>
-        <input class="form-input" type="digit" value="{{rate}}" data-field="rate" bindinput="onInput" disabled="{{exportingReport}}" />
-      </view>
-      <view class="form-row">
-        <view class="form-label">是否首套</view>
-        <picker class="form-input-wrap" range="{{suiteType}}" value="{{suiteIndex}}" bindchange="onSuite" disabled="{exportingReport}">
-          <view>{{suiteType[suiteIndex]}}<view class="ic ic-chevron picker-arrow"></view></view>
-        </picker>
-      </view>
-      <view class="form-row">
-        <view class="form-label">是否满2年</view>
-        <picker class="form-input-wrap" range="{{fullTwo}}" value="{{fullTwoIndex}}" bindchange="onFullTwo" disabled="{exportingReport}">
-          <view>{{fullTwo[fullTwoIndex]}}<view class="ic ic-chevron picker-arrow"></view></view>
-        </picker>
-      </view>
-      <view class="form-row">
-        <view class="form-label">满五唯一</view>
-        <picker class="form-input-wrap" range="{{fullFive}}" value="{{fullFiveIndex}}" bindchange="onFullFive" disabled="{exportingReport}">
-          <view>{{fullFive[fullFiveIndex]}}<view class="ic ic-chevron picker-arrow"></view></view>
-        </picker>
+        <view class="form-label">建筑层高（米，选填）</view>
+        <input class="form-input" type="digit" placeholder="楼板到楼板的高度" value="{{heightOverride}}" data-field="heightOverride" bindinput="onInput" disabled="{{exportingReport}}" />
       </view>
       <view class="warn-tip" wx:if="{{missingTip}}"><view class="ic ic-alert"></view>{{missingTip}}</view>
       <view class="btn-ghost" bindtap="calc">重新分析</view>
@@ -116,64 +98,14 @@
       </view>
     </view>
 
-    <view class="card animated" wx:if="{{loanAmount}}" style="animation-delay: 0.25s">
-      <view class="card-title">融资预算示例</view>
-      <view class="result">
-        <view class="result-line">
-          <view class="result-label">示例贷款额(采用总价×85%)</view>
-          <view class="result-num">{{loanAmount}} 元</view>
-        </view>
-        <view class="result-line">
-          <view class="result-label">建议年限(年龄+年限≤70)</view>
-          <view class="result-num">{{maxYears}} 年</view>
-        </view>
-      </view>
+    <view class="card animated" wx:if="{{banks.length}}">
+      <view class="card-title">融资咨询</view>
       <view class="bank" wx:for="{{banks}}" wx:key="name">
         <view class="bank-info">
           <view class="bank-name">{{item.name}}</view>
           <view class="bank-type">{{item.type}}</view>
         </view>
         <view class="bank-call" data-phone="{{item.phone}}" bindtap="callBank">{{item.phone}}</view>
-      </view>
-    </view>
-
-    <view class="card animated" wx:if="{{monthly}}" style="animation-delay: 0.30s">
-      <view class="card-title">按揭测算</view>
-      <view class="result">
-        <view class="result-line">
-          <view class="result-label">月供(等额本息)</view>
-          <view class="result-num">{{monthly}} 元</view>
-        </view>
-        <view class="result-line">
-          <view class="result-label">总利息</view>
-          <view class="result-num">{{totalInterest}} 元</view>
-        </view>
-        <view class="result-line">
-          <view class="result-label">总还款额</view>
-          <view class="result-num">{{totalRepay}} 元</view>
-        </view>
-      </view>
-    </view>
-
-    <view class="card animated" wx:if="{{totalTax}}" style="animation-delay: 0.35s">
-      <view class="card-title">税费示例测算</view>
-      <view class="result">
-        <view class="result-line">
-          <view class="result-label">契税</view>
-          <view class="result-num">{{deedTax}} 元</view>
-        </view>
-        <view class="result-line">
-          <view class="result-label">增值税</view>
-          <view class="result-num">{{vatTax}} 元</view>
-        </view>
-        <view class="result-line">
-          <view class="result-label">个税</view>
-          <view class="result-num">{{incomeTax}} 元</view>
-        </view>
-        <view class="result-line result-total">
-          <view class="result-label">税费合计</view>
-          <view class="result-num">{{totalTax}} 元</view>
-        </view>
       </view>
     </view>
 
@@ -188,10 +120,11 @@
   <view>{{loadError}}</view>
   <button class="valuation-button" bindtap="loadCurrentHouse">重新读取房源</button>
 </view>
+<block wx:if="{{canExport && !valuationLoading}}"><report-budget id="report-budget" draft="{{financeDraft}}" result="{{financeView}}" bind:edit="onBudgetEdit" bind:confirm="onBudgetConfirm" /></block>
 <view wx:if="{{item && !isRent}}" class="single-report-export">
   <view class="export-heading">导出当前估价报告</view>
   <view class="export-description">估价结果、依据和建议与当前页面保持一致。{{demoMode ? 'PDF 将标注演示数据。' : ''}}</view>
-  <button class="valuation-button" bindtap="exportPdf" loading="{{exportingReport}}" disabled="{{!canExport || valuationLoading || valuationDirty || valuationError || exportingReport}}">{{exportingReport ? '正在生成 PDF…' : '生成 PDF 报告'}}</button>
+  <button class="valuation-button" bindtap="exportPdf" loading="{{exportingReport}}" disabled="{{!canExport || valuationLoading || valuationDirty || valuationError || exportingReport}}">{{exportingReport ? '正在生成 PDF…' : (canExport && !financeView.ready ? '去完成贷款和税费测算' : '生成 PDF 报告')}}</button>
 </view>
 <canvas type="2d" id="pdfCanvas" class="single-pdf-canvas"></canvas>
 </view>

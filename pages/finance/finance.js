@@ -1,8 +1,12 @@
 const allBanks = require('../../utils/banks.js')
 const reportExport = require('../../utils/report-export.js')
 
+const reportFinance = require('../../utils/report-finance.js')
+
 Page({
+  ...reportFinance.pageMethods,
   data: {
+    ...reportFinance.initialData,
     evalPrice: '',
     loanAmount: '',
     rate: '3.6',
@@ -19,20 +23,23 @@ Page({
     }
     const basic = wx.getStorageSync('basic') || {}
     if (basic.avgPrice) {
-      const evalP = Number(basic.avgPrice)
+      const evalP = Number(this.data.evalPrice || basic.avgPrice)
       const area = Number(basic.area)
       const loan = area && evalP ? Math.round(evalP * area * 0.85) : ''
       this.setData({ evalPrice: this.data.evalPrice || basic.avgPrice })
       if (loan) this.setData({ loanAmount: String(loan) })
     }
     this.filterBanks()
+    this.refreshBudgetScope()
   },
   onInput(e) {
     const field = e.currentTarget.dataset.field
     this.setData({ [field]: e.detail.value })
     if (field === 'evalPrice') {
       const v = Number(e.detail.value)
-      this.setData({ loanAmount: v ? (v * 0.85).toFixed(0) : '' })
+      const basic = wx.getStorageSync('basic') || {}
+      const area = Number(basic.area)
+      this.setData({ loanAmount: v > 0 && area > 0 ? (v * area * 0.85).toFixed(0) : '' })
     }
     if (field === 'age') {
       const age = Number(e.detail.value)
@@ -41,6 +48,7 @@ Page({
       if (years < 1) years = 1
       this.setData({ maxYears: years })
     }
+    this.refreshBudgetScope()
   },
   onBankType(e) {
     this.setData({ bankTypeIndex: Number(e.detail.value) })
@@ -56,7 +64,7 @@ Page({
     wx.makePhoneCall({ phoneNumber: phone })
   },
   exportPdf() {
-    reportExport.exportReport(this)
+    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
   },
   save() {
     const d = this.data
@@ -68,6 +76,7 @@ Page({
       maxYears: d.maxYears,
       bankTypeIndex: d.bankTypeIndex
     })
+    this.refreshBudgetScope()
     wx.showToast({ title: '已保存', icon: 'success' })
   }
 })

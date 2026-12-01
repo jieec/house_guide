@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "房屋评估结论"
+  "navigationBarTitleText": "房屋评估结论",
+  "usingComponents": {
+    "report-budget": "/components/report-budget/index"
+  }
 }

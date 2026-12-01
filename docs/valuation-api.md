@@ -1,6 +1,6 @@
 # 后端房产估价接口
 
-`aiChat` 提供 `createEvaluation` 和 `getEvaluation` 两个 action，支持单套房产和小区参考估价。后端读取数据、计算基准价、检索知识、调用模型、校验结构化结果并保存报告。单套分析页、小区指南和 PDF 已接入同一份结构化报告；导出时冻结当前快照，不重新调用模型。页面及演示验证见 [本地估价与真实联调](local-valuation-demo.md)。
+`aiChat` 提供 `createEvaluation` 和 `getEvaluation` 两个 action，支持单套房产和小区参考估价。后端读取数据、计算基准价、检索知识、调用模型、校验结构化结果并保存报告。单套分析页、小区评估和 PDF 已接入同一份结构化报告；导出时冻结当前快照，不重新调用模型。页面及演示验证见 [本地估价与真实联调](local-valuation-demo.md)。
 
 不带 `action` 的原有 `{ communityId, question, context }` 请求继续走 `legacy.js`，保持 `{ ok, content, usage, knowledgeUsed }` 文字解读响应。旧接口中的客户端价格不进入新估价流程。
 
@@ -54,7 +54,7 @@ const { result } = await wx.cloud.callFunction({
 })
 ```
 
-`purpose` 可为 `investment`、`rigid`、`improvement`，默认 `investment`。本阶段仅记录用途，不把用途传入市场价值提示词，也未实现三类人群评分；买方和处置意见为通用分析。
+`purpose` 可为 `investment`、`rigid`、`improvement`，默认 `investment`。后端记录用途。市场价值与买方用途无关，提示词要求在买方建议里结合房源事实分别说明刚需、改善和出租的适用条件。
 
 房源应有 `communityId` 或 `community_id`。也可由客户端补充 `communityId`，但后端会核对城市、小区名和已有关联。没有关联 ID 时，只允许根据城市与小区名唯一匹配；歧义会返回错误。
 
@@ -65,6 +65,7 @@ const { result } = await wx.cloud.callFunction({
   "areaSqm": 89.5,
   "floor": 12,
   "totalFloors": 26,
+  "ceilingHeightM": 2.9,
   "rooms": 3,
   "orientation": "南",
   "decoration": "精装",
@@ -75,7 +76,7 @@ const { result } = await wx.cloud.callFunction({
 }
 ```
 
-补录来源记录为 `user_override`，不允许补录评估价格、供应商、密钥或任意提示词。面积必须是有限正数；楼层、房间数、建成年份为整数。`orientation` 最多 60 字，`decoration/occupancy` 最多 120 字，`deliveryStatus` 最多 200 字。
+补录来源记录为 `user_override`，不允许补录评估价格、供应商、密钥或任意提示词。建筑层高以米计，接受大于 0 至 20 的有限数值。面积必须是有限正数；楼层、房间数、建成年份为整数。`orientation` 最多 60 字，`decoration/occupancy` 最多 120 字，`deliveryStatus` 最多 200 字。
 
 小区参考估价使用 `{ action: 'createEvaluation', targetType: 'community', communityId, requestId }`，不传 `houseId` 和 `overrides`。小区结果没有单套面积和总价。
 
@@ -90,6 +91,9 @@ const { result } = await wx.cloud.callFunction({
 | `baselineUnitPrice` | 后端公式基准单价（V5 市场轨），元/㎡，缺失为 null |
 | `baseline.auctionUnitPrice` | V5 法拍参考单价，元/㎡；仅作处置参考 |
 | `baseline.feature` | 楼层/车位/位置修正明细及 `adjustmentPct` |
+| `market` / `communityFacts` | 估价时冻结的市场与楼盘事实，包括参考均价来源、成交与挂牌价格、地址、户数、楼栋、竣工时间及物业资料 |
+| `market.roomComparison` | 目标居室数、匹配及采用的普通成交笔数、成交证据 ID、同居室挂牌数和实际匹配属性 |
+| `baseline.factors` | 五项评估因素的本次取值、作用及采用依据，由公式与证据生成 |
 | `modelUnitPrice` | 校验通过的模型候选单价，缺失为 null |
 | `effectiveUnitPrice` / `effectiveSource` | 当前采用单价及来源 `model` / `rule` / null |
 | `totalPriceYuan` | 采用单价乘真实单套面积，单位元；小区或缺面积时为 null |
@@ -173,7 +177,7 @@ const { result } = await wx.cloud.callFunction({
 }
 ```
 
-温度允许 0–1，输出 token 预算 256–8000，请求预算 1000–45000 毫秒，偏离门槛为 null 或 0–1 的比例。`rules` 目前只接受空对象，基准规则版本为 `baseline-v2`。旧 `system_prompt/style_rules` 仍供旧解读接口使用。
+温度允许 0–1，输出 token 预算 256–8000，请求预算 1000–45000 毫秒，偏离门槛为 null 或 0–1 的比例。`rules` 目前只接受空对象，本版基准规则为 `baseline-v5.1`。旧 `system_prompt/style_rules` 仍供旧解读接口使用。
 
 `businessInstructions` 作为低优先业务参考，不能覆盖输出结构、证据校验和价格语义。供应商地址由服务端适配器固定，配置中不读取任意 base URL。
 
@@ -199,7 +203,11 @@ const { result } = await wx.cloud.callFunction({
 
 ## 公式基准
 
-挂牌参考价取有效挂牌单价的第 25 百分位（P25，按排序后相邻价格线性插值），再乘 95%。有 3 笔及以上近期普通成交时，基准按成交均价 80%、挂牌参考价 20%计算。有 1–2 笔时各占 50%。仅有一种样本时采用该来源，两种均缺失时用可用小区均价的 85%兜底。
+住宅市场底价在两项数据齐备时采用小区均价 × 70% + 挂牌中位单价 × 30%。单套普通住宅优先取同居室挂牌的中位数。小区参考价缺失时，若存在挂牌则使用挂牌均价代作小区参考，来源记为 `market.communityAvgSource=listing_average`。商业按可用的挂牌中位数、挂牌均价及参考值逐级取值。
+
+法拍轨底价与市场轨缺项回退使用普通成交与挂牌 P25 × 95%。成交达到 3 笔时，成交与挂牌权重分别为 80% 和 20%。成交 1–2 笔时各占 50%。单一来源按该项计算，两种均缺失时取可用小区参考价的 85%。V5 市场轨和法拍轨均叠加楼层位置、车位供给与区位的综合修正，综合幅度上限为 ±5%。
+
+单套普通住宅先寻找同小区、同居室、有交易日期的普通成交。建筑层高及明确物业管理等级有值时，优先采用能匹配最多这两项属性的成交。按日期从近到远最多采用 24 笔，同时保留相同居室成交的原始数量。小样本提示代表性有限。没有同居室可比成交时回退到合格的小区成交口径，保留回退提示。层高和管理等级通过选择可比样本影响成交均价，未设额外固定溢价。车位比有车位数及总户数时取两者的商。仅有比例时沿用原 V5 首项除以次项，并标注需核对原表口径。周边学校只采用距离信息，学区资格需另核实。
 
 备案价给公式基准设上限。模型候选超过备案上限时保留候选并标记待复核，采用价继续使用公式基准。收益法估值仅作参考。历史报告保留生成时的规则版本及价格，使用新的 `requestId` 生成新报告即可按当前规则重新评估。
 
@@ -208,8 +216,16 @@ const { result } = await wx.cloud.callFunction({
 - `houses` 的真实成交必须同时有明确成交状态和 `deal_unit_price` / 实际成交金额；不会把普通 `unit_price`、起拍价或公告评估价当成交价。
 - 基准支持小区 `deals` 中成对有效的 `count` 和 `avg_unit_price`。成交汇总只用于公式计算。可引用的逐笔证据来自明确成交记录，兼容 `communities.deals.recent` 和 `communities.price.dealRecords`，同日、面积和单价相同的重复记录去重。
 - 兼容现有万元总价字段与 Extended JSON 数值。规范输出一律使用元、元/㎡和㎡。没有单位的旧 `total_price` 按万元解释；新字段推荐显式使用 `_yuan`。
-- 排除目标自身作为比较实例；排除未来日期证据；明确物业类型冲突的样本不混用。有限样本按类别和日期截取，并返回警告，不等于完整市场数据。
+- 目标自身及其已识别的成交副本、未来日期、来源城市冲突的样本均排除。有异地来源的成交汇总同样排除。明确物业类型冲突的样本不混用。有限样本按类别和日期截取，并返回警告，不等于完整市场数据。
 - 结构校验和偏离检查无法证明模型的所有判断都正确，仍需用已评估案例回测及业务复核。未知房产属性不会由模型补写到数据库。
+
+## 住宅比较与模型用量
+
+`valuation-json-v5` 读取服务器计算的市场轨、法拍轨、五项因素及可比样本。存在优先选用的同居室成交时，模型输出的估值依据必须引用其中至少一条，否则后端回退到规则结果。摘要应提供价格、样本日期和证据局限。面向不同用途的购买建议及处置意见分别进入原有结构化字段。
+
+对明确为普通住宅的单套估价，提示词附加公司提供的《住宅房地产评估市场比较法修正系数指南【参数表】》摘要。仅在双方条件明确、来源可核实且存在正常成交比较实例时使用九类因素的相对修正。模型输入以证据 ID 替代报告里的原始记录 ID 和链接，PDF 仍可引用原始数据来源。
+
+供应商返回的输入、输出、总计、缓存命中和未命中 token 数保存在 `valuation_reports.usage`。若返回思考用量，另保留 `completion_tokens_details.reasoning_tokens` 明细。每次重新估价按实际供应商用量记录核对，查阅或导出已有估价均复用历史报告。
 
 ## 本地验证
 

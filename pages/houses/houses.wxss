@@ -12,7 +12,6 @@
 
 .batch-properties-entry {
   display: flex;
-  width: 100%;
   align-items: center;
   gap: 18rpx;
   margin: 0 0 18rpx;
@@ -25,8 +24,8 @@
   line-height: 1.4;
 }
 
-.batch-properties-entry::after {
-  border: 0;
+.batch-properties-entry-hover {
+  background: #E7E3F6;
 }
 
 .batch-properties-entry-body {

@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "融资建议"
+  "navigationBarTitleText": "融资建议",
+  "usingComponents": {
+    "report-budget": "/components/report-budget/index"
+  }
 }

@@ -16,8 +16,8 @@
     <input class="form-input" type="digit" placeholder="评估单价" value="{{evalPrice}}" data-field="evalPrice" bindinput="onInput" />
   </view>
   <view class="form-row">
-    <view class="form-label">按揭金额(85%)</view>
-    <input class="form-input" type="digit" placeholder="评估价×85%" value="{{loanAmount}}" data-field="loanAmount" bindinput="onInput" />
+    <view class="form-label">按揭参考金额（元）</view>
+    <input class="form-input" type="digit" placeholder="单价×面积×85%" value="{{loanAmount}}" data-field="loanAmount" bindinput="onInput" />
   </view>
   <view class="form-row">
     <view class="form-label">当前利率(%)</view>
@@ -50,6 +50,7 @@
 </view>
 
 <view class="btn-primary" bindtap="save">保存融资方案</view>
+<report-budget id="report-budget" draft="{{financeDraft}}" result="{{financeView}}" bind:edit="onBudgetEdit" bind:confirm="onBudgetConfirm" />
 <view class="report-export-area">
   <view class="report-export-title">汇总当前购房分析</view>
   <view class="report-export-subtitle">将四个部分整理为一份 PDF 报告</view>

@@ -43,19 +43,13 @@
           <text>整合市场行情、房屋信息与专业分析</text>
           <text>帮助你全面了解房产的真实价值</text>
         </view>
-        <view class="hero-cta" bindtap="goGuide"><text>查看评估报告</text><view class="ic ic-arrow-right cta-arrow"></view></view>
+        <view class="hero-cta" bindtap="goGuide"><text>开始房产评估</text><view class="ic ic-arrow-right cta-arrow"></view></view>
         <view class="hero-meta">
           <text>数据来源：公开成交与挂牌信息</text>
           <text class="meta-dot"></text>
           <text>仅供参考</text>
         </view>
       </view>
-    </view>
-
-    <view class="demo-entry">
-      <view class="demo-entry-title">本地演示</view>
-      <view class="demo-entry-copy">使用虚构房源验证估价与 PDF，演示估价不调用云端或大模型。</view>
-      <view class="demo-entry-actions"><button bindtap="goDemo">单套房估价演示</button><button bindtap="goGuideDemo">小区报告演示</button></view>
     </view>
 
     <!-- ============ 快捷工具 ============ -->

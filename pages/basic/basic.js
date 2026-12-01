@@ -2,8 +2,12 @@ const app = getApp()
 const reportExport = require('../../utils/report-export.js')
 const cf = require('../../utils/commfetch.js')
 
+const reportFinance = require('../../utils/report-finance.js')
+
 Page({
+  ...reportFinance.pageMethods,
   data: {
+    ...reportFinance.initialData,
     keyword: '',
     searching: false,
     searchResults: [],
@@ -39,14 +43,17 @@ Page({
         this.autoFill(loc.community)
       }
     }
+    this.refreshBudgetScope()
   },
   onInput(e) {
     const field = e.currentTarget.dataset.field
     this.setData({ ['form.' + field]: e.detail.value })
+    this.refreshBudgetScope()
   },
   onKeyword(e) {
     const kw = e.detail.value
     this.setData({ keyword: kw })
+    this.refreshBudgetScope()
     if (!kw) {
       this.setData({ searchResults: [] })
       return
@@ -75,9 +82,14 @@ Page({
       wx.showToast({ title: '请先在首页设置定位', icon: 'none' })
       return
     }
+    if (this.data.communityName && name !== this.data.communityName) {
+      this.setData(reportFinance.initialFinance())
+    }
     this.setData({ communityName: name, autoFilled: false })
+    this.refreshBudgetScope()
     const loc = app.globalData.location || {}
     Promise.all([cf.getCommDoc(city, name), this.getListStats(city, name)]).then(([doc, stats]) => {
+      if (city !== this.data.city || name !== this.data.communityName) return
       const f = { ...this.data.form }
       let filled = false
       if (doc) {
@@ -114,6 +126,7 @@ Page({
         autoFilled: filled,
         fillNote: filled ? (doc ? '安居客小区数据 + 房源库统计' : '房源库统计') : '云端暂无该小区数据'
       })
+      this.refreshBudgetScope()
       if (!filled) {
         wx.showToast({ title: '云端暂无该小区数据，请手动填写', icon: 'none' })
       }
@@ -150,10 +163,11 @@ Page({
     return Promise.all([countP, listP]).then(([count, st]) => ({ count, ...st }))
   },
   exportPdf() {
-    reportExport.exportReport(this)
+    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
   },
   save() {
     wx.setStorageSync('basic', this.data.form)
+    this.refreshBudgetScope()
     wx.showToast({ title: '已保存', icon: 'success' })
   }
 })

@@ -31,6 +31,7 @@ function harness(overrides = {}) {
   }
   const wx = { showToast: value => toasts.push(value), switchTab: value => calls.push(['tab', value]), makePhoneCall() {} }
   const requireStub = name => {
+    if (name.endsWith('/report-finance.js')) return require('../utils/report-finance')
     if (name.endsWith('/banks.js')) return []
     if (name.endsWith('/valuation-client.js')) return client
     if (name.endsWith('/report-export.js')) return { exportReport: async page => { exports.push(JSON.parse(JSON.stringify(page.data))); return { ok: true } } }
@@ -94,21 +95,21 @@ test('review calculations use adopted rule price, not the model candidate or edi
   await page.onLoad({ id: 'h1' })
   await page.runValuation()
   assert.equal(page.data.evalPer, '25000')
-  assert.equal(page.data.loanAmount, '1912500')
+  assert.equal(page.data.financeDraft.priceWan, '225')
   page.onInput(input('evalPer', '1'))
   assert.equal(page.data.evalPer, '25000')
-  assert.equal(page.data.loanAmount, '1912500')
+  assert.equal(page.data.financeDraft.priceWan, '225')
 })
 
 test('missing area clears previous financial values and does not fabricate a total', async () => {
   const { page } = harness({ createEvaluation: async () => report({ status: 'needs_review', target: { type: 'house', id: 'h1', areaSqm: null }, totalPriceYuan: null, missingFields: ['areaSqm'] }) })
   await page.onLoad({ id: 'h1' })
-  page.setData({ monthly: 'stale', loanAmount: 'stale', totalTax: 'stale' })
+  page.setData({ financeConfirmation: 'other', financeView: { ready: true } })
   await page.runValuation()
   assert.equal(page.data.area, '')
-  assert.equal(page.data.monthly, '')
-  assert.equal(page.data.loanAmount, '')
-  assert.equal(page.data.totalTax, '')
+  assert.equal(page.data.financeConfirmation, '')
+  assert.equal(page.data.financeDraft.priceWan, '')
+  assert.equal(page.data.financeView.ready, false)
   assert.equal(page.data.valuationReport.totalPriceYuan, null)
   assert.equal(page.data.canExport, true)
   assert.match(page.data.missingTip, /房源面积/)
@@ -121,7 +122,7 @@ test('editing area invalidates the old snapshot and submits explicit manual area
   assert.equal(page.data.valuationReport, null)
   assert.equal(page.data.valuationDirty, true)
   assert.equal(page.data.canExport, false)
-  assert.equal(page.data.monthly, '')
+  assert.equal(page.data.financeConfirmation, '')
   await page.runValuation()
   assert.equal(calls.filter(c => c[0] === 'create')[1][1].overrides.areaSqm, 100)
   assert.equal(page.data.valuationDirty, false)
@@ -140,7 +141,7 @@ test('changing purpose during a request discards the old result', async () => {
   assert.equal(page.data.valuationReport, null)
   assert.equal(page.data.canExport, false)
   assert.equal(page.data.valuationDirty, true)
-  assert.equal(page.data.monthly, '')
+  assert.equal(page.data.financeConfirmation, '')
 })
 
 test('a response from a previous demo scenario cannot replace the newer scenario', async () => {
@@ -164,10 +165,10 @@ test('a response from a previous demo scenario cannot replace the newer scenario
 test('request errors clear stale results and disable export', async () => {
   const { page } = harness({ createEvaluation: async () => { throw new Error('模拟请求失败') } })
   await page.onLoad({ id: 'h1' })
-  page.setData({ valuationReport: report(), monthly: '1000', canExport: true })
+  page.setData({ valuationReport: report(), financeConfirmation: 'other', canExport: true })
   await page.runValuation()
   assert.equal(page.data.valuationReport, null)
-  assert.equal(page.data.monthly, '')
+  assert.equal(page.data.financeConfirmation, '')
   assert.equal(page.data.valuationError, '模拟请求失败')
   assert.equal(page.data.canExport, false)
 })
@@ -193,6 +194,13 @@ test('export is blocked while dirty/loading/error and then receives exactly the 
   assert.equal(exports.length, 0)
   await page.runValuation()
   const valuationId = page.data.valuationReport.valuationId
+  await page.exportPdf()
+  assert.equal(exports.length, 0)
+  page.onBudgetConfirm()
+  assert.match(page.data.financeView.message, /契税/)
+  for (const field of ['deedRate', 'vatRate', 'incomeRate']) page.onBudgetEdit({ detail: { field, value: '0' } })
+  page.onBudgetConfirm()
+  assert.equal(page.data.financeView.ready, true)
   await page.exportPdf()
   assert.equal(exports.length, 1)
   assert.equal(exports[0].valuationReport.valuationId, valuationId)
@@ -265,18 +273,37 @@ test('measured and manually entered area reject ranges instead of extracting the
   assert.match(page.data.missingTip, /有效面积/)
 })
 
-test('budget tax basis follows current sale unit price and report area, not the old listed total', async () => {
+test('explicit budget changes need confirmation and never change the valuation itself', async () => {
   const { page } = harness()
   await page.onLoad({ id: 'h1' }); await page.runValuation()
-  page.onInput(input('salePer', '30000'))
-  // Existing fixture's listing total is 252万; edited budget is 30000 × 90 = 270万.
-  assert.equal(page.data.deedTax, '27000')
-  assert.equal(page.data.incomeTax, '27000')
-  page.onInput(input('area', '100'))
+  const current = page.data.valuationReport
+  for (const [field, value] of Object.entries({ priceWan: '270', deedRate: '1', vatRate: '0', incomeRate: '1' })) {
+    page.onBudgetEdit({ detail: { field, value } })
+  }
+  page.onBudgetConfirm()
+  assert.equal(page.data.financeView.taxRows.find(row => row.label === '三项税费合计').value, '54,000 元')
+  page.onBudgetEdit({ detail: { field: 'priceWan', value: '300' } })
+  assert.equal(page.data.financeView.ready, false)
+  assert.equal(page.data.valuationReport, current)
+  page.onBudgetConfirm()
+  assert.equal(page.data.financeView.taxRows.find(row => row.label === '三项税费合计').value, '60,000 元')
+})
+
+test('room and ceiling height overrides are validated and persist for the same house', async () => {
+  const { page, calls } = harness()
+  await page.onLoad({ id: 'h1' }); await page.runValuation()
+  page.onInput(input('heightOverride', '200'))
   await page.runValuation()
-  assert.equal(page.data.area, '100')
-  assert.equal(page.data.deedTax, '45000')
-  assert.equal(page.data.incomeTax, '30000')
+  assert.match(page.data.missingTip, /层高/)
+  assert.equal(calls.filter(row => row[0] === 'create').length, 1)
+  page.onInput(input('heightOverride', '2.9'))
+  page.onInput(input('roomOverride', '3'))
+  await page.runValuation()
+  const request = calls.filter(row => row[0] === 'create').pop()[1]
+  assert.equal(request.overrides.rooms, 3)
+  assert.equal(request.overrides.ceilingHeightM, 2.9)
+  await page.loadCurrentHouse()
+  assert.equal(page.data.heightOverride, '')
 })
 
 test('re-entering the generation method while loading does not issue duplicate model requests', async () => {

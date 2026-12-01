@@ -15,6 +15,7 @@ function toValuationView(report) {
   const target = report.target || {}, model = report.modelEstimate || {}, baseline = report.baseline || {}
   const range = report.priceRange
   return {
+    factors: Array.isArray(baseline.factors) ? baseline.factors : [],
     status: report.status, statusLabel: STATUS_LABELS[report.status] || '状态待核实',
     isDemo: report.isDemo === true, demoLabel: report.demoLabel || '演示数据 · 本地模拟响应，非真实模型估价',
     title: target.type === 'house' ? '单套房估价' : '小区参考估价', valuationId: report.valuationId || '',

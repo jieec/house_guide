@@ -3,8 +3,12 @@ const reportExport = require('../../utils/report-export.js')
 const app = getApp()
 const cf = require('../../utils/commfetch.js')
 
+const reportFinance = require('../../utils/report-finance.js')
+
 Page({
+  ...reportFinance.pageMethods,
   data: {
+    ...reportFinance.initialData,
     evalSources: ['世联评估', '贝壳评估系统爬取', '手动输入'],
     evalSourceIndex: 0,
     salePrice: '',
@@ -49,22 +53,27 @@ Page({
     if (basic.recentDealVolume) d.dealVolume = basic.recentDealVolume
     const any = Object.keys(d).length > 0
     this.setData({ ...d, autoFilled: any })
+    this.refreshBudgetScope()
     const loc = app.globalData.location
     if (loc && loc.city && (loc.community || loc.estate)) {
       cf.getRentAvg(loc.city, loc.community || loc.estate).then(rent => {
         if (rent) this.setData({ rentPerSqm: rent })
+        this.refreshBudgetScope()
       })
     }
   },
   onInput(e) {
     const field = e.currentTarget.dataset.field
     this.setData({ [field]: e.detail.value })
+    this.refreshBudgetScope()
   },
   onEvalSource(e) {
     this.setData({ evalSourceIndex: Number(e.detail.value) })
+    this.refreshBudgetScope()
   },
   onBizChange(e) {
     this.setData({ bizIndex: Number(e.detail.value) })
+    this.refreshBudgetScope()
   },
   calcSuggest() {
     const recent = Number(this.data.recentDealPrice)
@@ -75,6 +84,7 @@ Page({
     }
     const suggest = calc.suggestDealPrice(recent, discount)
     this.setData({ suggestPrice: suggest.toFixed(0) })
+    this.refreshBudgetScope()
   },
   calcRentRatio() {
     const rent = Number(this.data.rentPerSqm)
@@ -91,7 +101,7 @@ Page({
     })
   },
   exportPdf() {
-    reportExport.exportReport(this)
+    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
   },
   save() {
     const d = this.data
@@ -116,6 +126,7 @@ Page({
       basePolicy: d.basePolicy,
       localPolicy: d.localPolicy
     })
+    this.refreshBudgetScope()
     wx.showToast({ title: '已保存', icon: 'success' })
   }
 })

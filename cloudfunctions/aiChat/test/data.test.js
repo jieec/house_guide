@@ -91,6 +91,41 @@ test('loads house attributes, marks overrides, excludes own price, and omits con
   assert.equal(JSON.stringify(result).includes('private free text'), false)
 })
 
+test('passes only the recorded comparison facts of explicitly residential normal sales', async () => {
+  const result = await load({ houses: [
+    house({ communityId: 'c1', propertyType: '住宅', floor: 5, totalFloors: 6, structure: '砖混结构', managementGrade: '一般', has_basement: true }),
+    house({
+      _id: 'actual-sale', property_type: '住宅', status: '已成交', deal_unit_price: 21000, area_sqm: 86,
+      floor: '第2层', total_floors: '共7层', direction: '东', decoration_type: '精装', build_year: '2002年', elevator: false,
+      structure: '砖木结构', management_grade: '较完善', street_noise: '不临街，安静',
+      layout_quality: '合理', roof_type: '平屋面', has_basement: false, private_yard: true,
+      phone: 'PRIVATE_PHONE', address: 'PRIVATE_ADDRESS', occupancy: 'PRIVATE_OCCUPANCY', title: 'PRIVATE_TEXT'
+    }),
+    house({ _id: 'partial-sale', propertyType: '住宅', status: '已成交', deal_unit_price: 20000, area: 95,
+      floor: '高楼层', orientation: '南北向', managementGrade: 'PRIVATE_TEXT', privateYard: '未知' }),
+    house({ _id: 'unknown-type', status: '已成交', deal_unit_price: 22000, floor: 2 }),
+    house({ _id: 'other-use', propertyType: '商铺', status: '已成交', deal_unit_price: 15000, floor: 2 }),
+    house({ _id: 'listing-ref', propertyType: '住宅', unit_price: 20000, floor: 4 }),
+    house({ _id: 'auction-ref', propertyType: '住宅', category: '法拍', status: '已成交', deal_unit_price: 19000, floor: 4 })
+  ] }, { targetType: 'house', houseId: 'h1' })
+  assert.equal(result.target.attributes.structure, '砖混结构')
+  assert.equal(result.target.attributes.managementGrade, '一般')
+  assert.equal(result.target.attributes.hasBasement, true)
+  const sale = result.evidence.find(item => item.sourceRecordId === 'actual-sale')
+  assert.equal(sale.areaSqm, 86)
+  assert.deepEqual(sale.comparisonAttributes, {
+    propertyType: '住宅', floor: 2, totalFloors: 7, orientation: '东向', decoration: '精装', buildYear: 2002,
+    elevator: false, structure: '砖木结构', managementGrade: '较完善', streetNoise: '不临街安静',
+    layoutQuality: '合理', roofType: '平屋面', hasBasement: false, privateYard: true
+  })
+  assert.deepEqual(result.evidence.find(item => item.sourceRecordId === 'partial-sale').comparisonAttributes, { propertyType: '住宅' })
+  assert.equal(result.evidence.some(item => item.sourceRecordId === 'other-use'), false)
+  for (const id of ['unknown-type', 'listing-ref', 'auction-ref']) {
+    assert.equal(Object.hasOwn(result.evidence.find(item => item.sourceRecordId === id), 'comparisonAttributes'), false)
+  }
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE_/)
+})
+
 test('does not guess missing single-house area, and rejects arbitrary/invalid overrides', async () => {
   const records = { houses: [house({ communityId: 'c1' })] }
   const result = await load(records, { targetType: 'house', houseId: 'h1' })
@@ -225,4 +260,78 @@ test('pages with finite cap and reports truncation explicitly', async () => {
 
 test('query errors are not treated as empty datasets', async () => {
   await assert.rejects(load({}, undefined, 'houses'), { code: 'DATA_QUERY_FAILED' })
+})
+
+test('explicit bedrooms select sales and listings separately; height and management refine the closed sales', async () => {
+  const recent = [
+    { id: 'matched', title: '测试花园 2室2厅 91.31平米', date: '2026.11.03', unit_price: 16000, floor_height_m: 2.9, management_grade: '完善' },
+    { id: 'partial', rooms: '二居室', date: '2026.11.05', unit_price: 19000, ceilingHeightM: 2.9 },
+    { id: 'other', title: '测试花园 3室2厅 108平米', date: '2026.11.06', unit_price: 33000 },
+    { id: 'future', rooms: 2, date: '2027.01.03', unit_price: 65000 },
+    { id: 'undated', rooms: 2, unit_price: 90000 }
+  ]
+  const records = {
+    communities: [community({ price: { price: 20000 }, base: { propertyCompany: '示例物业', totalHouseHoldNum: '2000', parking: '1000(1:0.5)' }, deals: { recent, count: 5, avg_unit_price: 35000 } })],
+    houses: [house({ communityId: 'c1', rooms: '两房两厅', management_grade: '完善' }),
+      house({ _id: 'l1', rooms: '2室1厅', unit_price: 21000 }),
+      house({ _id: 'l2', rooms: '3室', unit_price: 38000 })]
+  }
+  const result = await load(records, { targetType: 'house', houseId: 'h1', overrides: { ceilingHeightM: 2.9 } })
+  const { roomComparison: room } = result.market
+  assert.equal(result.market.recentDealAvg, 16000)
+  assert.equal(result.market.recentDealSource, 'same_bedroom_sale_evidence')
+  assert.equal(result.market.dealCount, 1)
+  assert.equal(result.market.listingMedian, 21000)
+  assert.equal(result.market.communityAvg, 20000)
+  assert.equal(result.communityFacts.propertyCompany, '示例物业')
+  assert.equal(room.matchedCount, 2)
+  assert.equal(room.usedCount, 1)
+  assert.deepEqual(room.matchedAttributes, ['ceilingHeightM', 'managementGrade'])
+  const chosen = result.evidence.find(r => room.evidenceIds.includes(r.id))
+  assert.deepEqual([chosen.sourceRecordId, chosen.areaSqm, chosen.bedrooms, chosen.date], ['matched', 91.31, 2, '2026-11-03'])
+  assert.equal(result.target.overrides.ceilingHeightM.source, 'user_override')
+  assert.ok(result.warnings.some(w => w.includes('少于3笔')))
+  const communityResult = await load(records)
+  assert.equal(communityResult.market.roomComparison.targetBedrooms, null)
+  assert.equal(communityResult.market.listingMedian, 29500)
+})
+
+test('no same-bedroom sale uses community summary and marks the fallback without inventing management quality', async () => {
+  const result = await load({
+    communities: [community({ deals: { count: 2, avg_unit_price: 15000, recent: [{ rooms: 3, date: '2026-10-19', unit_price: 14500 }] }, base: { propertyMoney: '8元/㎡/月' } })],
+    houses: [house({ communityId: 'c1', rooms: '2室1厅' })]
+  }, { targetType: 'house', houseId: 'h1' })
+  assert.deepEqual(result.market.roomComparison.evidenceIds, [])
+  assert.equal(result.market.recentDealAvg, 15000)
+  assert.equal(result.market.recentDealSource, 'community_deal_summary')
+  assert.ok(result.warnings.some(w => w.includes('回退到小区')))
+  assert.equal(result.target.attributes.managementGrade, undefined)
+})
+
+test('mid-floor text with total floors never becomes an exact floor or a building height', async () => {
+  const records = { houses: [house({ communityId: 'c1', floor: '中层（共32层）' })] }
+  const context = await load(records, { targetType: 'house', houseId: 'h1' })
+  assert.equal(context.target.attributes.floor, '中层')
+  assert.equal(context.target.attributes.totalFloors, 32)
+  assert.equal(context.target.attributes.ceilingHeightM, undefined)
+  const result = require('../lib/baseline').computeBaseline(context)
+  assert.equal(result.feature.floor, null)
+  assert.equal(result.feature.floorScore, 0)
+})
+
+test('rejects other-city transactions, affected aggregate, future records, and a sold target copied to embedded sales', async () => {
+  const recent = [
+    { url: 'https://sz.ke.com/chengjiao/1.html', date: '2026-10-05', unit_price: 99999 },
+    { url: 'https://gz.lianjia.com/chengjiao/2.html', date: '2026-10-05', unit_price: 88888 },
+    { id: 'copy', unit_price: 70000, area: 88, date: '2026.10.03' },
+    { id: 'local', url: 'https://zh.ke.com/chengjiao/3.html', date: '2026.10.04', unit_price: 18000 },
+    { id: 'future', date: '2026.12.01', unit_price: 99000 }
+  ]
+  const result = await load({
+    communities: [community({ deals: { recent, count: 5, avg_unit_price: 60000 } })],
+    houses: [house({ communityId: 'c1', status: '已成交', area_sqm: 88, deal_unit_price: 70000, deal_date: '2026-10-03' })]
+  }, { targetType: 'house', houseId: 'h1' })
+  assert.deepEqual(result.evidence.map(r => r.sourceRecordId), ['local'])
+  assert.equal(result.market.recentDealAvg, 18000)
+  assert.ok(result.warnings.some(w => w.includes('汇总包含异地来源')))
 })

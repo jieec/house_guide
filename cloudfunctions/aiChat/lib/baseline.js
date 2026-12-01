@@ -1,4 +1,4 @@
-const RULE_VERSION = 'baseline-v5'
+const RULE_VERSION = 'baseline-v5.1'
 
 function positive(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= Number.MAX_SAFE_INTEGER ? value : null
@@ -25,8 +25,10 @@ const FEATURE_WEIGHTS = { floor: 0.30, parking: 0.15, location: 0.55, max: 0.05 
 
 function floorPositionScore(target) {
   const attributes = target && target.attributes || {}
-  const floor = asNumber(attributes.floor)
-  const totalFloor = asNumber(attributes.totalFloors)
+  const explicitFloor = /^第?(-?\d{1,3})(?:层)?$/.exec(String(attributes.floor ?? '').trim())
+  const explicitTotal = /^共?(\d{1,3})(?:层)?$/.exec(String(attributes.totalFloors ?? '').trim())
+  const floor = explicitFloor ? Number(explicitFloor[1]) : null
+  const totalFloor = explicitTotal ? Number(explicitTotal[1]) : null
   if (!floor || !totalFloor || floor > totalFloor) return { score: 0, floor, totalFloor }
   const position = floor / totalFloor
   let score = 0
@@ -39,11 +41,18 @@ function floorPositionScore(target) {
   return { score, floor, totalFloor }
 }
 
-function parkingScore(parking) {
+function parkingRatio(parking, householdCount) {
+  const count = /^(\d+)(?:个|位)?\s*[（(]/.exec(String(parking || '').replace(/,/g, ''))
+  const households = /^(\d+)户?$/.exec(String(householdCount || '').trim().replace(/,/g, ''))
+  if (count && households && Number(households[1]) > 0) {
+    return { value: Number(count[1]) / Number(households[1]), source: '车位总数÷总户数' }
+  }
   const match = String(parking || '').match(/(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)/)
-  if (!match) return 0
-  const ratio = Number(match[1]) / Number(match[2])
-  if (!Number.isFinite(ratio) || ratio <= 0) return 0
+  const ratio = match && Number(match[2]) > 0 ? Number(match[1]) / Number(match[2]) : null
+  return { value: ratio, source: ratio === null ? '' : '沿用V5比例首项÷次项，待核实原表口径' }
+}
+function parkingScore(ratio) {
+  if (ratio === null || ratio < 0) return 0
   if (ratio >= 1.2) return 0.80
   if (ratio >= 1.0) return 0
   if (ratio >= 0.8) return -0.20
@@ -77,7 +86,8 @@ function featureAdjustment(context) {
   const target = context.target || {}
   const market = context.market || {}
   const floor = floorPositionScore(target)
-  const park = parkingScore(market.parking)
+  const parking = parkingRatio(market.parking, market.householdCount)
+  const park = parkingScore(parking.value)
   const location = locationScore(market)
   const combined = clamp(
     FEATURE_WEIGHTS.floor * floor.score +
@@ -90,11 +100,40 @@ function featureAdjustment(context) {
     floor: floor.floor,
     totalFloor: floor.totalFloor,
     parking: market.parking || '',
+    parkingRatio: parking,
     parkingScore: park,
     locationScore: location,
     combined,
     adjustment: combined * FEATURE_WEIGHTS.max
   }
+}
+
+function factorDetails(context, feature) {
+  const { target = {}, market = {}, communityFacts = {} } = context
+  const { attributes = {} } = target
+  const room = market.roomComparison || {}
+  const matched = room.matchedAttributes || []
+  const count = room.usedCount || 0
+  const parking = feature.parkingRatio
+  const parkingDirection = feature.parkingScore > 0 ? '上调' : feature.parkingScore < 0 ? '下调' : '中性'
+  const roomNote = room.targetBedrooms
+    ? '同居室普通成交' + (room.matchedCount || 0) + '笔，选用' + count + '笔；同居室挂牌' + (room.matchedListingCount || 0) + '套。'
+    : '单套居室数未核实或本次为小区参考，采用小区范围。'
+  const school = positive(market.schoolDistance)
+  return [
+    { key: 'rooms', label: '居室户型', value: room.targetBedrooms ? room.targetBedrooms + '室' : '', effect: count || room.matchedListingCount ? '同居室选样' : '小区口径',
+      detail: roomNote + '居室数用于比较样本，合理性与朝向另核。' },
+    { key: 'parking', label: '车位比', value: parking.value === null ? '' : Number(parking.value.toFixed(3)) + '位/户',
+      effect: parking.value === null ? '待核实' : parkingDirection, detail: parking.value === null ? '未取得可解析的车位供给数据。' : parking.source + '；纳入车位特征分，权重15%。' },
+    { key: 'ceilingHeightM', label: '建筑层高', value: attributes.ceilingHeightM ? attributes.ceilingHeightM + '米' : '',
+      effect: matched.includes('ceilingHeightM') ? '可比选样' : '未单独调价',
+      detail: matched.includes('ceilingHeightM') ? '同居室成交中优先采用建筑层高相同的样本。' : '按明确记录的建筑层高比对，缺少可比测量值时不计独立溢价。' },
+    { key: 'managementGrade', label: '物业管理', value: attributes.managementGrade || communityFacts.propertyCompany || '',
+      effect: matched.includes('managementGrade') ? '可比选样' : '未单独调价',
+      detail: matched.includes('managementGrade') ? '同居室成交中优先采用管理等级相同的样本。' : '仅明确管理分级可用于选样，公司名称和物业费不足以判断服务好坏。' },
+    { key: 'school', label: '周边学校', value: school ? school + '米' : '', effect: school && school <= 800 ? '计入位置分' : school ? '中性' : '待核实',
+      detail: school ? '最近学校距离已按位置规则处理一次，不代表入学资格或学区溢价。' : '缺少可核实的学校距离，学区和入学资格另行核实。' }
+  ]
 }
 
 function computeBaseline(context) {
@@ -153,11 +192,11 @@ function computeBaseline(context) {
   const auctionUnitPrice = v4UnitPrice > 0 ? roundedPrice(v4UnitPrice * (1 + feature.adjustment)) : null
   const area = target.type === 'house' ? positive(target.areaSqm) : null
   const totalPriceYuan = unitPrice && area ? roundedPrice(unitPrice * area) : null
-  if (!basis) warnings.push('缺少可用市场价格证据，未生成基准价')
-  if (basis && !unitPrice) warnings.push('基准价格超出有效数值范围，未生成价格')
+  if (!marketBase) warnings.push('缺少可用市场价格证据，未生成基准价')
+  if (marketBase && !unitPrice) warnings.push('基准价格超出有效数值范围，未生成价格')
   if (unitPrice && area && !totalPriceYuan) warnings.push('评估总价超出有效数值范围，未生成总价')
   if (target.type === 'house' && (!feature.floor || !feature.totalFloor)) warnings.push('楼层/总层数缺失，楼层修正按中性')
-  if (target.type === 'house' && !feature.parking) warnings.push('车位比缺失，车位修正按中性')
+  if (target.type === 'house' && feature.parkingRatio.value === null) warnings.push('车位比缺失，车位修正按中性')
 
   const rent = positive(market.rentPerSqm)
   const capRate = isCommercial ? 0.045 : 0.02
@@ -169,6 +208,7 @@ function computeBaseline(context) {
     totalPriceYuan,
     method: unitPrice ? 'market_comparison' : 'insufficient_data',
     marketMethod: 'v5_feature_adjusted',
+    factors: factorDetails(context, feature),
     basis,
     components,
     marketValue: roundedMarketValue,

@@ -33,6 +33,16 @@ test('community never uses average area to calculate a total', () => {
   assert.equal(validateEstimate(estimate, options).value.totalPriceYuan, null)
 })
 
+test('a candidate ignoring selected same-bedroom ordinary sales fails evidence validation', () => {
+  const { estimate, options } = fixture()
+  options.context.market = { roomComparison: { evidenceIds: ['deal-1'] } }
+  options.context.evidence.push({ id: 'l1', kind: 'listing', unitPrice: 25000 })
+  estimate.evidenceIds = ['l1']
+  assert.equal(validateEstimate(estimate, options).valid, false)
+  estimate.evidenceIds.push('deal-1')
+  assert.equal(validateEstimate(estimate, options).valid, true)
+})
+
 test('strict structure rejects unknown fields, invalid types and non-finite numbers', () => {
   for (const mutate of [
     e => { e.totalPriceYuan = 1 }, e => { e.unitPrice = '10000' }, e => { e.unitPrice = NaN },

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
 let page;
 vm.runInNewContext(fs.readFileSync(path.join(root, 'pages/guide/guide.js'), 'utf8'), {
-  getApp: () => ({globalData: {}}), require: () => ({}), Page: p => {page = p},
+  getApp: () => ({globalData: {}}), require: name => require(path.resolve(root, 'pages/guide', name)), Page: p => {page = p},
   console, Date, setTimeout, clearTimeout
 });
 const doc = {
@@ -18,8 +18,6 @@ const doc = {
   nearComms: [{name: '示例 · 湖畔雅居', price: 31500, dist: 800}, {name: '示例 · 紫荆苑', price: 26800, dist: 1200}],
   deals: {count: 26, avg_unit_price: 27800, latest_date: '示例日期', recent: [{title: '3室2厅 · 96㎡', date: '2026-09-18', total_wan: 267, unit_price: 27813}, {title: '2室2厅 · 82㎡', date: '2026-08-26', total_wan: 228, unit_price: 27805}]}
 };
-page.data.loanForm.totalPrice = '275';
-page.data.loanResult = page.calculateLoanResult(page.data.loanForm);
 const report = page.buildReport(doc, {sales: [{unit_price: '30200', area_sqm: '96', total_price: '290万', rooms: '3室2厅'}], rents: [], auctionDeals: []}, {price: 25900, count: 120}, [], []);
 const missingReport = page.buildReport({community: '示例 · 暂无数据小区'}, {sales: [], rents: [], auctionDeals: []}, {}, [], []);
 const source = fs.readFileSync(path.join(root, 'pages/guide/guide.wxml'), 'utf8');

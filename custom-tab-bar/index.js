@@ -1,7 +1,7 @@
 const tabs = [
   { pagePath: 'pages/index/index', text: '首页', icon: '⌂' },
   { pagePath: 'pages/houses/houses', text: '房源', icon: '▤' },
-  { pagePath: 'pages/guide/guide', text: '指南', icon: '▥' },
+  { pagePath: 'pages/guide/guide', text: '评估', icon: '▥' },
   { pagePath: 'pages/mine/mine', text: '我的', icon: '○' }
 ]
 

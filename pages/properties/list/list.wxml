@@ -22,7 +22,7 @@
     <text class="property-demo">演示数据</text>
   </view>
 
-  <button class="property-card" wx:for="{{properties}}" wx:key="id" data-id="{{item.id}}" bindtap="goDetail">
+  <view class="property-card" wx:for="{{properties}}" wx:key="id" data-id="{{item.id}}" aria-role="link" hover-class="property-card-hover" bindtap="goDetail">
     <view class="property-card-top">
       <text class="property-name">{{item.name}}</text>
       <text class="property-tag property-tag-{{item.type}}">{{item.typeLabel}}</text>
@@ -46,7 +46,7 @@
       <text class="property-quote">{{item.quoteDisplay}}</text>
       <view class="property-card-action"><text>详情</text><view class="ic ic-arrow-right ic-sm"></view></view>
     </view>
-  </button>
+  </view>
 
   <view class="property-empty" wx:if="{{!properties.length}}">
     <view>暂无符合条件的物业</view>

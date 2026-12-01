@@ -1,9 +1,10 @@
 const crypto = require('crypto')
+const { usesResidentialGuide } = require('./residential-guide')
 
 const PAGE_SIZE = 100
 const MAX_HOUSES = 500
 const MAX_EVIDENCE = 100
-const ATTRIBUTES = ['floor', 'totalFloors', 'rooms', 'orientation', 'decoration', 'elevator', 'buildYear', 'occupancy', 'deliveryStatus']
+const ATTRIBUTES = ['ceilingHeightM', 'floor', 'totalFloors', 'rooms', 'orientation', 'decoration', 'elevator', 'buildYear', 'occupancy', 'deliveryStatus']
 const SOLD = new Set(['成交', '已成交', '已售', '已售出', '拍卖成交', '交易成功', 'sold', 'completed', 'auction_sold'])
 const UNSOLD = new Set(['未成交', '流拍', '已流拍', '撤拍', '已撤拍', '中止', '终止', 'cancelled', 'unsold', 'failed'])
 
@@ -97,9 +98,26 @@ function safeUrl(value) {
     return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.toString() : ''
   } catch (_) { return '' }
 }
+// Only a known city-specific provider host or an explicit city is sufficient
+// to contradict the parent community. Uncertain provenance stays visible.
+const SOURCE_CITIES = { zh: '珠海', zs: '中山', sz: '深圳', gz: '广州', dg: '东莞', fs: '佛山', hz: '惠州', jm: '江门', bj: '北京', sh: '上海' }
+function sourceCity(row) {
+  const url = safeUrl(row.source_url || row.sourceUrl || row.url)
+  const host = url && new URL(url).hostname.match(/^([a-z]+)\.(?:ke|lianjia)\.com$/i)
+  return host && SOURCE_CITIES[host[1]] || ''
+}
+function foreignSource(row, expectedCity) {
+  return [cityName(row.city), sourceCity(row)].some(value => value && value !== expectedCity)
+}
 function isoDate(value) {
   const raw = scalar(value)
   if (raw === undefined || raw === null || raw === '') return null
+  const calendar = /^(\d{4})[.\/-](\d{1,2})[.\/-](\d{1,2})$/.exec(String(raw).trim())
+  if (calendar) {
+    const day = calendar[1] + '-' + calendar[2].padStart(2, '0') + '-' + calendar[3].padStart(2, '0')
+    const date = new Date(day + 'T00:00:00Z')
+    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === day ? day : null
+  }
   const parsed = typeof raw === 'number' || /^\d{10,13}$/.test(String(raw)) ? new Date(Number(raw) * (Number(raw) < 1e12 ? 1000 : 1)) : new Date(raw)
   return Number.isNaN(parsed.valueOf()) ? null : parsed.toISOString().slice(0, 10)
 }
@@ -155,7 +173,26 @@ function isSold(row) {
 function isAuction(row) {
   return /法拍|拍卖|auction/i.test([row.category, row.transactionType, row.transaction_type].map(value => text(value)).join(' '))
 }
-function area(row) { return firstNumber([row.areaSqm, row.area_sqm, row.area]) }
+// 贝壳逐笔成交的结构化数值有时只出现在「小区 2室2厅 91.31平米」标题里。
+function layoutFromTitle(row) {
+  return /(?:^|\s)(\d{1,2})室(?:\d+厅)?\s+(\d+(?:\.\d+)?)\s*(?:平米|平方米|㎡|m²)(?:$|\s)/i.exec(text(row.title, 200))
+}
+function bedroomCount(value) {
+  const digits = { 一: '1', 二: '2', 两: '2', 三: '3', 四: '4', 五: '5', 六: '6', 七: '7', 八: '8', 九: '9' }
+  const raw = text(value).replace(/\s/g, '').replace(/[一二两三四五六七八九]/g, c => digits[c])
+  const match = /^(\d{1,2})(?:(?:居室?|室|房)(?:\d+厅)?(?:\d+卫)?)?$/.exec(raw)
+  return match && Number(match[1]) > 0 ? Number(match[1]) : null
+}
+function area(row) {
+  const size = firstNumber([row.areaSqm, row.area_sqm, row.area])
+  if (size) return size
+  const layout = layoutFromTitle(row)
+  return layout ? number(layout[2]) : null
+}
+function buildingHeight(value) {
+  const m = /^(\d+(?:\.\d+)?)\s*(?:米|m)?$/i.exec(text(value))
+  return m && Number(m[1]) > 0 && Number(m[1]) <= 20 ? Number(m[1]) : null
+}
 function dealUnitPrice(row, embedded) {
   const direct = firstNumber([row.deal_unit_price, row.dealUnitPrice, row.sold_unit_price, ...(embedded ? [row.unit_price, row.unit] : [])])
   if (direct) return direct
@@ -173,7 +210,7 @@ function listingUnitPrice(row) {
 
 function attributes(row) {
   const aliases = {
-    floor: ['floor'], totalFloors: ['totalFloors', 'total_floors'], rooms: ['rooms', 'house_type', 'house_types'],
+    ceilingHeightM: ['ceilingHeightM', 'floorHeightM', 'floor_height_m'], floor: ['floor'], totalFloors: ['totalFloors', 'total_floors'], rooms: ['rooms', 'house_type', 'house_types'],
     orientation: ['orientation', 'direction'], decoration: ['decoration', 'decoration_type'],
     elevator: ['elevator'], buildYear: ['buildYear', 'build_year'], occupancy: ['occupancy', 'occupancyStatus'],
     deliveryStatus: ['deliveryStatus', 'vacateStatus', 'auction_clearance']
@@ -181,10 +218,65 @@ function attributes(row) {
   const result = {}
   for (const key of ATTRIBUTES) {
     const value = aliases[key].map(alias => scalar(row[alias])).find(v => v !== undefined && v !== null && v !== '')
-    if (typeof value === 'boolean' || typeof value === 'number') result[key] = value
+    if (key === 'ceilingHeightM') {
+      const metres = buildingHeight(value)
+      if (metres) result[key] = metres
+    } else if (typeof value === 'boolean' || typeof value === 'number') result[key] = value
     else if (typeof value === 'string') result[key] = value.slice(0, key === 'deliveryStatus' ? 200 : key === 'orientation' ? 60 : 120)
   }
+  if (result.rooms === undefined) {
+    const layout = layoutFromTitle(row)
+    if (layout) result.rooms = Number(layout[1])
+  }
+  if (typeof result.floor === 'string') {
+    const combined = /^(第?\d{1,3}层?|[高中低]楼?层)\s*[（(]共\s*(\d{1,3})层[）)]$/.exec(result.floor.trim())
+    if (combined) {
+      result.floor = combined[1]
+      if (result.totalFloors === undefined && Number(combined[2]) > 0) result.totalFloors = Number(combined[2])
+    }
+  }
   return result
+}
+
+function residentialDetails(row) {
+  // Only explicit source values in the guide's categories are usable. No
+  // defaults from the target, the community summary, or listing free text.
+  const result = {}
+  const choices = [
+    ['structure', row.structure ?? row.buildingStructure ?? row.building_structure, ['砖木', '砖木结构', '砖混', '砖混结构', '钢筋混凝土', '钢筋混凝土结构']],
+    ['managementGrade', row.managementGrade ?? row.management_grade, ['完善', '较完善', '一般', '无']],
+    ['streetNoise', row.streetNoise ?? row.street_noise, ['不临街安静', '临街不安静']],
+    ['layoutQuality', row.layoutQuality ?? row.layout_quality, ['合理', '不合理']],
+    ['roofType', row.roofType ?? row.roof_type, ['坡屋面', '坡屋顶', '平屋面', '平屋顶']]
+  ]
+  for (const [key, raw, allowed] of choices) {
+    const value = scalar(raw)
+    if (typeof value !== 'string') continue
+    const category = key === 'streetNoise' ? value.replace(/[\s，,、]/g, '') : value.trim()
+    if (allowed.includes(category)) result[key] = category
+  }
+  const hasBasement = scalar(row.hasBasement ?? row.has_basement)
+  const privateYard = scalar(row.privateYard ?? row.private_yard)
+  if (typeof hasBasement === 'boolean') result.hasBasement = hasBasement
+  if (typeof privateYard === 'boolean') result.privateYard = privateYard
+  return result
+}
+
+function residentialComparable(row, propertyType) {
+  const details = { propertyType, ...residentialDetails(row) }
+  const fields = attributes(row)
+  const floor = /^第?(\d{1,3})(?:层)?$/.exec(text(fields.floor))
+  const totalFloors = /^共?(\d{1,3})(?:层)?$/.exec(text(fields.totalFloors))
+  if (floor && Number(floor[1]) > 0 && (!totalFloors || Number(floor[1]) <= Number(totalFloors[1]))) details.floor = Number(floor[1])
+  if (totalFloors && Number(totalFloors[1]) > 0) details.totalFloors = Number(totalFloors[1])
+  const orientation = /^([北西东南])向?$/.exec(text(fields.orientation))
+  if (orientation) details.orientation = orientation[1] + '向'
+  const decoration = text(fields.decoration)
+  if (['毛坯', '普通装修', '精装', '精装修', '豪装', '豪华装修'].includes(decoration)) details.decoration = decoration
+  const buildYear = /^(\d{4})(?:年)?$/.exec(text(fields.buildYear))
+  if (buildYear && Number(buildYear[1]) >= 1800 && Number(buildYear[1]) <= 2200) details.buildYear = Number(buildYear[1])
+  if (typeof fields.elevator === 'boolean') details.elevator = fields.elevator
+  return details
 }
 
 function applyOverrides(target, overrides) {
@@ -241,18 +333,23 @@ async function loadValuationData(db, request, now = new Date()) {
   } else community = await getDocument(db, 'communities', targetId)
   const communityId = text(community._id) || request.communityId || firstText([house && house.communityId, house && house.community_id])
   if (!text(community.city) || !text(community.community)) throw error('INSUFFICIENT_DATA', '小区缺少城市或名称')
-  const base = community.base || {}, price = community.price || {}, beike = community.beike || {}, reference = community.reference || {}
+  const base = community.base || {}, price = community.price || {}, reference = community.reference || {}
+  const warnings = []
+  const foreignCommunityPage = foreignSource(community.beike || {}, cityName(community.city))
+  const beike = foreignCommunityPage ? {} : community.beike || {}
+  if (foreignCommunityPage) warnings.push('小区贝壳页面属于其他城市，已排除该页面的价格和楼盘资料')
   const target = {
     type: request.targetType, id: targetId, communityId, name: text(community.community), city: cityName(community.city), district: text(community.district),
-    propertyType: firstText([house && house.propertyType, house && house.property_type, base.propertyType, community.propertyType]),
+    propertyType: firstText([house && house.propertyType, house && house.property_type, base.propertyType, community.propertyType, base.shipType]),
     areaSqm: house ? area(house) : null, attributes: attributes(house || {}), overrides: {},
     listingUnitPrice: house && !isAuction(house) && !isSold(house) ? listingUnitPrice(house) : null
   }
+  const residential = usesResidentialGuide(target)
+  if (house && residential) Object.assign(target.attributes, residentialDetails(house))
   applyOverrides(target, request.overrides)
   validateFloors(target)
-  const warnings = []
   const targetClass = propertyClass(target.propertyType)
-  const communityClass = propertyClass(firstText([base.propertyType, community.propertyType]))
+  const communityClass = propertyClass(firstText([base.propertyType, community.propertyType, base.shipType]))
   const useCommunitySummary = !targetClass || !communityClass || targetClass === communityClass
   if (!useCommunitySummary) warnings.push('目标物业类型与小区汇总口径不同，未采用小区汇总参考价和租金')
   const rows = await readHouses(db, community, warnings)
@@ -260,12 +357,24 @@ async function loadValuationData(db, request, now = new Date()) {
   const seen = new Set()
   const transactionFingerprints = new Set()
   const today = now.toISOString().slice(0, 10)
+  function sameTargetSale(kind, unitPrice, row, date) {
+    if (!house || !isSold(house) || kind !== (isAuction(house) ? 'auction_deal' : 'sale_deal')) return false
+    const houseUrl = safeUrl(house.source_url || house.sourceUrl || house.url)
+    const rowUrl = safeUrl(row.source_url || row.sourceUrl || row.url)
+    if (houseUrl && rowUrl) return houseUrl === rowUrl
+    return Boolean(date && date === isoDate(house.deal_date || house.dealDate || house.sold_at) &&
+      area(row) && area(row) === area(house) && unitPrice === dealUnitPrice(house, false))
+  }
   function add(kind, unitPrice, row, origin, dateValue, index) {
     if (!unitPrice) return
+    if (foreignSource(row, target.city)) {
+      warnings.push('已排除来源城市与目标小区不一致的价格证据')
+      return
+    }
     const date = isoDate(dateValue)
     if (date && date > today) { warnings.push('已排除日期晚于评估日的证据'); return }
     const identity = text(row._id) || text(row.id) || origin + ':' + index
-    if (house && identity === targetId) return
+    if (house && (identity === targetId || sameTargetSale(kind, unitPrice, row, date))) return
     const key = kind + ':' + identity
     if (seen.has(key)) return
     if (kind === 'sale_deal' || kind === 'auction_deal') {
@@ -280,14 +389,30 @@ async function loadValuationData(db, request, now = new Date()) {
       }
     }
     seen.add(key)
-    evidence.push({
+    const item = {
       id: 'ev_' + crypto.createHash('sha256').update(key).digest('hex').slice(0, 20), kind, unitPrice,
       areaSqm: area(row), date, source: firstText([row.source, origin]), url: safeUrl(row.source_url || row.sourceUrl || row.url),
       sourceRecordId: identity
-    })
+    }
+    if (kind === 'sale_deal' || kind === 'listing') {
+      const fields = attributes(row)
+      const bedrooms = bedroomCount(fields.rooms)
+      if (bedrooms) item.bedrooms = bedrooms
+      if (typeof fields.floor === 'number' || /^(?:第?-?\d{1,3}层?|[高中低]楼?层)$/.test(text(fields.floor))) item.floor = fields.floor
+      if (fields.ceilingHeightM) item.ceilingHeightM = fields.ceilingHeightM
+      const grade = residentialDetails(row).managementGrade
+      if (grade) item.managementGrade = grade
+    }
+    if (residential && kind === 'sale_deal') {
+      const propertyType = firstText([row.propertyType, row.property_type])
+      if (usesResidentialGuide({ type: 'house', propertyType })) item.comparisonAttributes = residentialComparable(row, propertyType)
+    }
+    evidence.push(item)
   }
   rows.forEach((row, index) => {
     if (text(row._id) === targetId && house) return
+    const linkedCommunity = firstText([row.communityId, row.community_id])
+    if (linkedCommunity && linkedCommunity !== communityId) return
     const rowClass = propertyClass(row.propertyType || row.property_type)
     if (targetClass && rowClass && targetClass !== rowClass) { warnings.push('已排除物业类型与目标不一致的市场样本'); return }
     if (!rowClass) warnings.push('部分房源缺少物业类型，需核实可比性')
@@ -327,6 +452,32 @@ async function loadValuationData(db, request, now = new Date()) {
     if (!perKind.has(item.kind)) perKind.set(item.kind, [])
     perKind.get(item.kind).push(item)
   }
+  const targetBedrooms = residential ? bedroomCount(target.attributes.rooms) : null
+  function sameRoom(kind) {
+    return targetBedrooms ? (perKind.get(kind) || []).filter(item =>
+      item.bedrooms === targetBedrooms && (kind !== 'sale_deal' || item.date)) : []
+  }
+  const matchedSales = sameRoom('sale_deal')
+  const matchedListings = sameRoom('listing')
+  // Explicit equal measurements/grades refine same-bedroom sales. Missing facts
+  // never imply a poor property or an automatic price adjustment.
+  const criteria = ['ceilingHeightM', 'managementGrade'].filter(key => target.attributes[key] !== undefined)
+  const countMatches = item => criteria.filter(key => item[key] === target.attributes[key]).length
+  const best = matchedSales.reduce((max, item) => Math.max(max, countMatches(item)), 0)
+  const comparableSales = matchedSales.filter(item => countMatches(item) === best).slice(0, 24)
+  const comparableIds = new Set(comparableSales.map(item => item.id))
+  const roomComparison = {
+    targetBedrooms, matchedCount: matchedSales.length, usedCount: comparableSales.length,
+    scope: comparableSales.length ? 'same_bedrooms' : 'community', evidenceIds: [...comparableIds],
+    matchedListingCount: matchedListings.length,
+    matchedAttributes: criteria.filter(key => comparableSales.some(item => item[key] === target.attributes[key]))
+  }
+  if (targetBedrooms && !comparableSales.length) warnings.push('未取得同小区同居室且日期明确的普通成交，成交口径回退到小区')
+  if (comparableSales.length > 0 && comparableSales.length < 3) warnings.push('同居室可比成交少于3笔，样本代表性有限')
+  if (comparableSales.length) {
+    perKind.set('sale_deal', [...comparableSales, ...perKind.get('sale_deal').filter(item => !comparableIds.has(item.id))])
+  }
+  if (matchedListings.length) perKind.set('listing', [...matchedListings, ...perKind.get('listing').filter(item => item.bedrooms !== targetBedrooms)])
   // Keep each evidence class represented, instead of filling the prompt entirely
   // with listings and accidentally dropping transaction/reference evidence.
   const selected = []
@@ -337,39 +488,64 @@ async function loadValuationData(db, request, now = new Date()) {
   const sales = byKind('sale_deal'), auctionDeals = byKind('auction_deal'), listings = byKind('listing'), rents = byKind('rent')
   // The prompt shows a bounded set of examples. Compute P25 from every eligible
   // listing in the bounded database read, without substituting the listing mean.
-  const listingSamples = (perKind.get('listing') || []).map(item => item.unitPrice)
+  const allListingSamples = (perKind.get('listing') || []).map(item => item.unitPrice)
+  const listingSamples = matchedListings.length ? matchedListings.map(item => item.unitPrice) : allListingSamples
+  const normalSales = comparableSales.length ? comparableSales.map(item => item.unitPrice) : sales
   const summaryCount = number(dealSummary.count)
   const summaryUnitPrice = number(dealSummary.avg_unit_price)
   const summaryDate = isoDate(dealSummary.latest_date)
   // The upstream transaction feed provides its own aggregate. It can cover
   // more deals than the available examples, but it does not create evidence IDs.
+  const foreignSummary = foreignSource(dealSummary, target.city) ||
+    (foreignCommunityPage && /beike|贝壳/i.test(text(dealSummary.source))) ||
+    recentRows.some(row => row && foreignSource(row, target.city))
   const summaryHasExcludedRows = recentRows.some(row => {
     if (!row || typeof row !== 'object') return true
     const date = isoDate(row.date || row.deal_date)
     const rowClass = propertyClass(row.propertyType || row.property_type)
     return isAuction(row) || tradeStatuses(row).some(status => UNSOLD.has(status)) ||
       (date && date > today) || (targetClass && rowClass && targetClass !== rowClass) ||
-      (house && (text(row._id) || text(row.id)) === targetId)
+      (house && (text(row._id) || text(row.id)) === targetId) ||
+      sameTargetSale('sale_deal', dealUnitPrice(row, true), row, date)
   })
-  const useDealSummary = useCommunitySummary && Number.isSafeInteger(summaryCount) && summaryCount > 0 &&
+  const useDealSummary = !matchedSales.length && useCommunitySummary && Number.isSafeInteger(summaryCount) && summaryCount > 0 &&
     summaryUnitPrice !== null && (!summaryDate || summaryDate <= today) && !summaryHasExcludedRows &&
-    !isAuction(dealSummary) && !/法拍|拍卖|auction/i.test(text(dealSummary.source))
+    !foreignSummary && !isAuction(dealSummary) && !/法拍|拍卖|auction/i.test(text(dealSummary.source))
+  if (summaryCount && foreignSummary) warnings.push('成交汇总包含异地来源，未纳入成交均价')
+  if (finalEvidence.some(item => item.kind === 'sale_deal' && !item.url)) warnings.push('部分成交缺少原始链接，来源需核实')
   if (summaryDate && summaryDate > today) warnings.push('已排除日期晚于评估日的成交汇总')
   const acceptedCommunityAvg = finalEvidence.find(item => item.kind === 'community_reference')
   const acceptedFiling = finalEvidence.find(item => item.kind === 'filing_reference')
   const communityBase = community.base || {}
   const communityGrade = community.grade || {}
   const communityCategories = community.categories || {}
+  const communityFacts = {
+    address: firstText([communityBase.address, community.address]),
+    areaLocation: text(beike.location),
+    buildYear: firstText([communityBase.completionTime, community.buildYear, beike.build_year]),
+    buildType: firstText([communityBase.buildType, beike.build_type]),
+    developer: firstText([communityBase.developer, beike.developer]),
+    plotRatio: firstText([communityBase.plotRatio, beike.plot_ratio]),
+    greeningRate: firstText([communityBase.landscapingRatio, beike.greening_rate]),
+    propertyCompany: firstText([communityBase.propertyCompany, beike.property_company]),
+    propertyFee: firstText([communityBase.propertyMoney, beike.property_fee]),
+    householdCount: firstText([communityBase.totalHouseHoldNum, beike.household_count]),
+    buildingCount: firstText([communityBase.buildingCount, beike.building_count]),
+    parking: text(communityBase.parking, 80)
+  }
   const market = {
+    roomComparison,
     listingAvg: average(listings) || (useCommunitySummary ? firstNumber([price.listingPrice]) : null),
     listingP25: firstQuartile(listingSamples),
     listingMedian: median(listingSamples),
     listingSampleCount: listingSamples.length,
-    recentDealAvg: useDealSummary ? summaryUnitPrice : average(sales),
-    recentDealSource: useDealSummary ? 'community_deal_summary' : sales.length ? 'individual_sale_evidence' : null,
+    recentDealAvg: useDealSummary ? summaryUnitPrice : average(normalSales),
+    recentDealSource: comparableSales.length ? 'same_bedroom_sale_evidence' : useDealSummary ? 'community_deal_summary' : sales.length ? 'individual_sale_evidence' : null,
     rentPerSqm: average(rents) || (useCommunitySummary ? firstNumber([price.rentPerSqm, price.rent, community.rentals && community.rentals.avg_unit_rent]) : null),
-    auctionDealAvg: average(auctionDeals), communityAvg: acceptedCommunityAvg ? acceptedCommunityAvg.unitPrice : average(listings),
-    filingPrice: acceptedFiling ? acceptedFiling.unitPrice : null, gongdiPrice: useCommunitySummary ? firstNumber([reference.gongdi_price]) : null, dealCount: useDealSummary ? summaryCount : sales.length,
+    auctionDealAvg: average(auctionDeals), communityAvg: acceptedCommunityAvg ? acceptedCommunityAvg.unitPrice : average(allListingSamples),
+    communityAvgSource: acceptedCommunityAvg ? 'community_reference' : allListingSamples.length ? 'listing_average' : null,
+    householdCount: communityFacts.householdCount,
+    filingPrice: acceptedFiling ? acceptedFiling.unitPrice : null, gongdiPrice: useCommunitySummary ? firstNumber([reference.gongdi_price]) : null, dealCount: useDealSummary ? summaryCount : normalSales.length,
     parking: communityBase.parking ? text(communityBase.parking, 80) : '',
     gradeScore: firstNumber([communityGrade.score]),
     stationDistance: firstDistance(communityCategories.station),
@@ -393,7 +569,7 @@ async function loadValuationData(db, request, now = new Date()) {
   if (market.listingAvg && !listings.length) warnings.push('挂牌均价来自小区汇总，缺少逐条挂牌证据')
   if (market.rentPerSqm && !rents.length) warnings.push('租金来自小区汇总，缺少逐条租赁证据')
   return {
-    target, market, evidence: finalEvidence, missingFields, warnings: [...new Set(warnings)],
+    target, market, communityFacts, evidence: finalEvidence, missingFields, warnings: [...new Set(warnings)],
     dataQuality: { level: sales.length >= 3 && !missingFields.length && !warnings.length ? 'sufficient' : 'limited', saleDealCount: sales.length, auctionDealCount: auctionDeals.length, listingCount: listings.length, rentCount: rents.length, scannedHouseCount: rows.length, evidenceCount: finalEvidence.length, asOfDate: today, missingFieldCount: missingFields.length }
   }
 }

@@ -1,14 +1,11 @@
 const banks = require('../../../utils/banks.js')
+const finance = require('../../../utils/report-finance.js')
 const valuationClient = require('../../../utils/valuation-client.js')
 const reportExport = require('../../../utils/report-export.js')
 
 const READY_STATUSES = ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data']
 const PURPOSE_KEYS = ['rigid', 'investment', 'improvement']
-const FINANCIAL_FIELDS = {
-  gap: '', grade: '', gradeDesc: '', loanAmount: '', maxYears: 30,
-  monthly: '', totalInterest: '', totalRepay: '', deedTax: '', vatTax: '',
-  incomeTax: '', totalTax: '', banks: [], risks: []
-}
+const COMPARISON_FIELDS = { gap: '', grade: '', gradeDesc: '', banks: [], risks: [] }
 
 function parseNum(value) {
   if (value && typeof value === 'object') {
@@ -38,16 +35,16 @@ function positive(value) { return Number.isFinite(value) && value > 0 }
 function errorMessage(error) { return error && (error.message || error.errMsg) || '估价请求失败，请重试' }
 
 Page({
+  ...finance.pageMethods,
   data: {
+    ...finance.initialData,
+    roomOverride: '', heightOverride: '',
     item: null, houseId: '', loading: true, loadError: '', isRent: false,
     rentPerSqm: '', pricePerSqm: '', rentRatioResult: '', annualReturn: '',
     area: '', salePer: '', saleTotal: '', missingTip: '',
     purposes: ['自住（首次刚需）', '投资', '改善居住'], purposeIndex: 1,
-    suiteType: ['首套', '二套及以上'], suiteIndex: 0,
-    fullTwo: ['满2年', '不满2年'], fullTwoIndex: 0,
-    fullFive: ['否', '满五唯一'], fullFiveIndex: 0,
-    evalPer: '', age: '35', rate: '3.6',
-    ...FINANCIAL_FIELDS,
+    evalPer: '',
+    ...COMPARISON_FIELDS,
     valuationReport: null, valuationLoading: false, valuationError: '', valuationDirty: false,
     canExport: false, exportingReport: false,
     demoMode: false, demoScenario: 'normal', demoScenarioIndex: 0,
@@ -81,9 +78,9 @@ Page({
     this._pendingValuationId = null
     this._retryRequest = null
     this.setData({
-      valuationReport: null, valuationLoading: false, valuationError: '',
+      ...finance.initialFinance(), valuationReport: null, valuationLoading: false, valuationError: '',
       valuationDirty: !!message, canExport: false, evalPer: '', missingTip: message,
-      ...FINANCIAL_FIELDS
+      ...COMPARISON_FIELDS
     })
   },
 
@@ -91,7 +88,7 @@ Page({
     const seq = ++this._loadSeq
     this.invalidateValuation()
     this._areaEdited = false
-    this.setData({ loading: true, loadError: '', item: null, area: '', salePer: '', saleTotal: '' })
+    this.setData({ loading: true, loadError: '', item: null, area: '', salePer: '', saleTotal: '', roomOverride: '', heightOverride: '' })
     if (!this.data.houseId) {
       this.setData({ loading: false, loadError: '缺少房源编号，请从房源详情页进入。' })
       return
@@ -152,9 +149,21 @@ Page({
     const scenario = this.data.demoScenario
     const houseId = this.data.houseId
     const request = this._retryRequest || { targetType: 'house', houseId, purpose: PURPOSE_KEYS[this.data.purposeIndex], requestId: valuationClient.newRequestId() }
-    if (this._areaEdited) request.overrides = { areaSqm: editedArea }
+    const overrides = {}
+    if (this._areaEdited) overrides.areaSqm = editedArea
+    if (this.data.roomOverride !== '') {
+      const rooms = Number(this.data.roomOverride)
+      if (!Number.isInteger(rooms) || rooms < 1 || rooms > 100) return this.invalidateValuation('居室数请填写 1 到 100 之间的整数。')
+      overrides.rooms = rooms
+    }
+    if (this.data.heightOverride !== '') {
+      const height = Number(this.data.heightOverride)
+      if (!Number.isFinite(height) || height <= 0 || height > 20) return this.invalidateValuation('建筑层高请填写有效米数（大于 0 且不超过 20）。')
+      overrides.ceilingHeightM = height
+    }
+    if (Object.keys(overrides).length) request.overrides = overrides
     this._retryRequest = request
-    this.setData({ valuationLoading: true, valuationError: '', valuationReport: null, canExport: false, evalPer: '', ...FINANCIAL_FIELDS })
+    this.setData({ ...finance.initialFinance(), valuationLoading: true, valuationError: '', valuationReport: null, canExport: false, evalPer: '', ...COMPARISON_FIELDS })
     try {
       const options = { demo: this.data.demoMode, scenario }
       const report = pendingId ? await valuationClient.getEvaluation(pendingId, options) : await valuationClient.createEvaluation(request, options)
@@ -171,27 +180,33 @@ Page({
       if (!report.target || report.target.type !== 'house' || report.target.id !== houseId) throw new Error('返回的估价与当前房源不一致，请重新生成。')
       const effective = report.effectiveUnitPrice
       const reportArea = report.target.areaSqm
-      this._areaEdited = false
       this.setData({
-        valuationReport: report, valuationLoading: false, valuationError: '', valuationDirty: false, canExport: true,
+        ...finance.initialFinance(report), valuationReport: report, valuationLoading: false, valuationError: '', valuationDirty: false, canExport: true,
         evalPer: positive(effective) ? String(effective) : '', area: positive(reportArea) ? String(reportArea) : ''
       })
       this.calc()
     } catch (error) {
       if (!this._alive || seq !== this._valuationSeq) return
       if (!error || !['CLIENT_TIMEOUT', 'CLOUD_REQUEST_FAILED'].includes(error.code)) this._retryRequest = null
-      this.setData({ valuationReport: null, valuationLoading: false, valuationError: errorMessage(error), canExport: false, evalPer: '', ...FINANCIAL_FIELDS })
+      this.setData({ valuationReport: null, valuationLoading: false, valuationError: errorMessage(error), canExport: false, evalPer: '', ...COMPARISON_FIELDS })
     }
   },
 
   onInput(e) {
     const field = e.currentTarget.dataset.field
-    if (!['salePer', 'area', 'age', 'rate', 'pricePerSqm', 'rentPerSqm'].includes(field) || this.data.exportingReport) return
+    if (!['salePer', 'area', 'roomOverride', 'heightOverride', 'pricePerSqm', 'rentPerSqm'].includes(field) || this.data.exportingReport) return
     this.setData({ [field]: e.detail.value })
     if (field === 'area' && !this.data.isRent) {
       this._areaEdited = true
       this.invalidateValuation('面积已修改，请重新生成估价；原报告已失效。')
-    } else if (!this.data.isRent) this.calc()
+    } else if (field === 'roomOverride' || field === 'heightOverride') {
+      this.invalidateValuation('房屋属性已修改，请重新生成估价。')
+    } else if (!this.data.isRent) {
+      if (field === 'salePer' && this.data.financeConfirmation) {
+        this.setData({ financeConfirmation: '', financeView: { ready: false, message: '销售价已修改，请核对预算总价并重新测算。' } })
+      }
+      this.calc()
+    }
   },
 
   onPurpose(e) {
@@ -200,10 +215,6 @@ Page({
     this.setData({ purposeIndex: index })
     this.invalidateValuation('购房目的已修改，请重新生成估价。')
   },
-  onSuite(e) { if (this.data.exportingReport) return; this.setData({ suiteIndex: Number(e.detail.value) }); this.calc() },
-  onFullTwo(e) { if (this.data.exportingReport) return; this.setData({ fullTwoIndex: Number(e.detail.value) }); this.calc() },
-  onFullFive(e) { if (this.data.exportingReport) return; this.setData({ fullFiveIndex: Number(e.detail.value) }); this.calc() },
-
   calcRentRatio() {
     const rent = parseNum(this.data.rentPerSqm), price = parseNum(this.data.pricePerSqm)
     if (!positive(rent) || !positive(price)) {
@@ -220,14 +231,13 @@ Page({
     const evalPer = report && report.effectiveUnitPrice
     const area = report && report.target && report.target.areaSqm
     const salePer = parseNum(this.data.salePer)
-    const age = parseNum(this.data.age), rate = parseNum(this.data.rate)
     const missing = []
     if (!report || !READY_STATUSES.includes(report.status)) missing.push('有效估价报告')
     if (!positive(salePer)) missing.push('销售价')
     if (!positive(evalPer)) missing.push('采用评估价')
     if (!positive(area)) missing.push('房源面积')
     if (missing.length) {
-      this.setData({ ...FINANCIAL_FIELDS, missingTip: '测算待补充：' + missing.join('、') })
+      this.setData({ ...COMPARISON_FIELDS, missingTip: '测算待补充：' + missing.join('、') })
       return
     }
     this.setData({ missingTip: '' })
@@ -237,27 +247,16 @@ Page({
     if (gap >= 500000) { grade = '高'; gradeDesc = '50万以上' }
     else if (gap >= 200000) { grade = '中'; gradeDesc = '20-50万' }
     else if (gap >= 0) { grade = '低'; gradeDesc = '0-20万' }
-    const loanAmount = evalPer * area * 0.85
-    const maxYears = positive(age) ? Math.max(1, Math.min(30, 70 - age)) : 30
-    const r = Number.isFinite(rate) && rate >= 0 ? rate / 100 / 12 : 0.036 / 12
-    const n = maxYears * 12
-    const monthly = r > 0 ? loanAmount * r * Math.pow(1 + r, n) / (Math.pow(1 + r, n) - 1) : loanAmount / n
-    const totalRepay = monthly * n
-    const totalYuan = salePer * area
-    const deed = totalYuan * (this.data.suiteIndex === 0 ? area <= 90 ? 0.01 : 0.015 : 0.03)
-    const vat = this.data.fullTwoIndex === 1 ? totalYuan * 0.053 : 0
-    const income = this.data.fullFiveIndex === 1 ? 0 : totalYuan * 0.01
     this.setData({
-      gap: gap.toFixed(0), grade, gradeDesc, loanAmount: loanAmount.toFixed(0), maxYears,
-      monthly: monthly.toFixed(2), totalInterest: (totalRepay - loanAmount).toFixed(0), totalRepay: totalRepay.toFixed(0),
-      deedTax: deed.toFixed(0), vatTax: vat.toFixed(0), incomeTax: income.toFixed(0), totalTax: (deed + vat + income).toFixed(0),
+      gap: gap.toFixed(0), grade, gradeDesc,
       banks: this.data.demoMode ? [] : banks.filter(b => b.type === '国有银行').concat(banks.filter(b => b.type === '股份制银行').slice(0, 3)),
-      risks: ['测算基于当前报告的采用评估价和面积，贷款额度及期限须以银行审批为准。', '腾退、占用、租赁和交付条件需结合拍卖公告与现场核实。', '税费沿用示例测算参数，实际应以当地交易时政策和房屋情况核算。']
+      risks: ['贷款额度、期限和实际利率以银行审批为准。', '如涉及拍卖，需结合公告与现场情况核实腾退、占用、租赁和交付条件。']
     })
   },
 
   async exportPdf() {
     if (!this.data.canExport || this.data.valuationLoading || this.data.valuationDirty || this.data.valuationError || this.data.exportingReport) return
+    if (!this.checkBudgetBeforeExport()) return
     this.setData({ exportingReport: true })
     try { return await reportExport.exportReport(this) }
     finally { if (this._alive) this.setData({ exportingReport: false }) }

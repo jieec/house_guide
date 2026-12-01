@@ -92,12 +92,14 @@ function floorPositionScore(floor, totalFloor) {
   return 0.10 // 顶楼略扣，避免顶楼溢价
 }
 
-function parkingScore(parking) {
+function parkingScore(parking, householdCount) {
   const s = String(unwrap(parking) || '')
   const m = s.match(/(\d+(?:\.\d+)?)\s*[:：]\s*(\d+(?:\.\d+)?)/)
-  if (!m) return 0
-  const ratio = parseFloat(m[1]) / parseFloat(m[2])
-  if (!Number.isFinite(ratio) || ratio <= 0) return 0
+  const count = /^(\d+)(?:个|位)?\s*[（(]/.exec(s.replace(/,/g, ''))
+  const households = /^(\d+)户?$/.exec(String(unwrap(householdCount) || '').trim().replace(/,/g, ''))
+  const ratio = count && households && Number(households[1]) > 0 ? Number(count[1]) / Number(households[1]) :
+    m && Number(m[2]) > 0 ? Number(m[1]) / Number(m[2]) : null
+  if (ratio === null || !Number.isFinite(ratio) || ratio < 0) return 0
   if (ratio >= 1.2) return 0.80
   if (ratio >= 1.0) return 0
   if (ratio >= 0.8) return -0.20
@@ -130,11 +132,13 @@ function locationScore(grade, categories) {
 }
 
 function buildFeature(unit, base, grade, categories) {
-  const floor = num(unit && unit.floor)
-  const totalFloor = num(unit && unit.totalFloor)
+  const floorMatch = /^第?(-?\d{1,3})(?:层)?$/.exec(String(unit && unit.floor || '').trim())
+  const totalMatch = /^共?(\d{1,3})(?:层)?$/.exec(String(unit && unit.totalFloor || '').trim())
+  const floor = floorMatch ? Number(floorMatch[1]) : 0
+  const totalFloor = totalMatch ? Number(totalMatch[1]) : 0
   const floorScore = floorPositionScore(floor, totalFloor)
   const parking = (base && base.parking) || (unit && unit.parkingRatio) || ''
-  const parkScore = parkingScore(parking)
+  const parkScore = parkingScore(parking, base && base.totalHouseHoldNum)
   const locScore = locationScore(grade, categories)
   const combined = clamp(
     FEATURE_WEIGHTS.floor * floorScore +
@@ -217,7 +221,7 @@ function appraise(input) {
   const capRate = num(options.capRate) || (isCommercial ? 0.045 : 0.02)
   const incomeUnit = rentAvg > 0 ? rentAvg * 12 * 0.95 / capRate : 0
 
-  const feature = buildFeature(unit, base, doc.grade, doc.categories)
+  const feature = buildFeature(unit, { ...base, totalHouseHoldNum: first(base.totalHouseHoldNum, bk.household_count) }, doc.grade, doc.categories)
 
   // 市场轨：住宅用小区均价+挂牌中位；商业不用住宅均价兜底
   let marketBase = 0

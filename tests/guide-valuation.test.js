@@ -39,6 +39,7 @@ function setup(clientOverrides = {}) {
   const source = fs.readFileSync(path.join(__dirname, '../pages/guide/guide.js'), 'utf8')
   vm.runInNewContext(source, { getApp: () => app, wx, Page: page => { definition = page },
     require: name => {
+      if (name.endsWith('report-finance.js')) return require('../utils/report-finance')
       if (name.endsWith('valuation-client.js')) return client
       if (name.endsWith('valuation-result.js')) return { canExportValuation: value => !!(value && ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data'].includes(value.status)) }
       if (name.endsWith('report-export.js')) return { exportReport: async page => { exports++; return { ok: true, valuationId: page.data.valuationReport.valuationId } } }
@@ -294,6 +295,13 @@ test('export is blocked for busy, dirty, error, absent and processing reports', 
   }
   assert.equal(ctx.exports(), 0)
   ctx.page.setData({ valuationReport: report(), valuationLoading: false, valuationDirty: false, valuationError: '' })
+  await ctx.page.exportPdf()
+  assert.equal(ctx.exports(), 0)
+  assert.equal(ctx.page.data.activeTab, 3)
+  for (const [field, value] of Object.entries({ priceWan: '200', deedRate: '1.5', vatRate: '0', incomeRate: '1' })) {
+    ctx.page.onBudgetEdit({ detail: { field, value } })
+  }
+  ctx.page.onBudgetConfirm()
   const exported = await ctx.page.exportPdf()
   assert.equal(exported.valuationId, ctx.page.data.valuationReport.valuationId)
   assert.equal(ctx.exports(), 1)
@@ -334,7 +342,7 @@ test('guide integrates with real shared local fixtures for all six scenarios wit
   const actualClient = require('../utils/valuation-client')
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../pages/guide/guide.js'), 'utf8'), {
     getApp: () => app, wx, Page: value => { pageDefinition = value },
-    require: name => name.endsWith('valuation-client.js') ? actualClient : name.endsWith('valuation-result.js') ? require('../utils/valuation-result') : { exportReport: async () => ({ ok: true }) },
+    require: name => name.endsWith('report-finance.js') ? require('../utils/report-finance') : name.endsWith('valuation-client.js') ? actualClient : name.endsWith('valuation-result.js') ? require('../utils/valuation-result') : { exportReport: async () => ({ ok: true }) },
     console, Date, setTimeout, clearTimeout, encodeURIComponent
   })
   const page = { ...pageDefinition, data: JSON.parse(JSON.stringify(pageDefinition.data)), setData(patch) { Object.assign(this.data, patch) } }
@@ -418,4 +426,18 @@ test('a poll timeout preserves the report ID for the next progress query', async
   assert.equal(creates, 1)
   assert.equal(polls, 2)
   assert.equal(ctx.page.data.valuationReport.status, 'model_estimate')
+})
+
+test('each use is scored against its own full marks and missing observations do not earn points', () => {
+  const { page } = setup()
+  const empty = page.buildAdvice({})
+  assert.equal(empty.investment.level, '资料不足')
+  assert.equal(empty.selfuse.level, '资料不足')
+  assert.ok([...empty.investment.categories, ...empty.selfuse.categories].every(c => c.score === 0))
+  const strong = page.buildAdvice({ rentRatio:3, rentCount:10, areaAvg:88, schools:['附近小学'], traffic:['车站'], hospitals:['医院'] })
+  assert.equal(strong.investment.categories[0].score, 100)
+  assert.equal(strong.selfuse.categories[0].score, 100)
+  const ordinary = page.buildAdvice({areaAvg:88, houseTypeText:'珠海普通住宅 2室'})
+  assert.ok(ordinary.selfuse.categories[0].score < 70)
+  assert.equal(ordinary.selfuse.categories.find(c => c.name === '度假型').score, 0)
 })

@@ -44,6 +44,10 @@ function validateEstimate(estimate, { context = {}, baseline = {}, config = {}, 
   if (!Array.isArray(estimate.evidenceIds) || !priceEvidence.some(row => estimate.evidenceIds.includes(row.id))) {
     errors.push('估值必须引用至少一个房产价格证据')
   }
+  const room = context.market && context.market.roomComparison
+  if (room && Array.isArray(room.evidenceIds) && room.evidenceIds.length && Array.isArray(estimate.evidenceIds) && !room.evidenceIds.some(id => estimate.evidenceIds.includes(id))) {
+    errors.push('单套估值须引用优先选用的同居室成交')
+  }
   if (!Array.isArray(estimate.adjustments) || estimate.adjustments.length > 12) {
     errors.push('修正因素必须是至多12项的数组')
   } else estimate.adjustments.forEach((item, index) => {

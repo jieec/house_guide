@@ -124,8 +124,6 @@ page {
 }
 
 .property-card {
-  display: block;
-  width: 100%;
   margin: 0 0 14rpx;
   padding: 22rpx;
   border: 1rpx solid #E8E3F4;
@@ -134,6 +132,10 @@ page {
   color: #2A2846;
   text-align: left;
   line-height: 1.4;
+}
+
+.property-card-hover {
+  background: #F7F5FC;
 }
 
 .property-name {

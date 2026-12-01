@@ -11,7 +11,7 @@ test('V5 prices a listing-only market with community 70% + listing median 30%', 
   assert.equal(result.unitPrice, 22900)
   assert.equal(result.totalPriceYuan, 2061000)
   assert.equal(result.basis, 'listings')
-  assert.equal(result.ruleVersion, 'baseline-v5')
+  assert.equal(result.ruleVersion, 'baseline-v5.1')
 })
 
 test('weights one or two comparable sales at 50% and at least three at 80%', () => {
@@ -86,7 +86,7 @@ test('V5 applies floor, parking and location corrections', () => {
     stationDistance: 512, schoolDistance: 160, mallDistance: 428,
     parkDistance: 267, hospitalDistance: 500
   }, { attributes: { floor: 8, totalFloors: 19 } }))
-  assert.equal(result.ruleVersion, 'baseline-v5')
+  assert.equal(result.ruleVersion, 'baseline-v5.1')
   assert.equal(result.marketMethod, 'v5_feature_adjusted')
   assert.equal(result.marketBase, 29400)
   assert.equal(result.feature.floorScore, -0.25)
@@ -94,4 +94,19 @@ test('V5 applies floor, parking and location corrections', () => {
   assert.ok(Math.abs(result.feature.locationScore - 0.97) < 1e-9)
   assert.equal(result.unitPrice, 29853)
   assert.equal(result.v4UnitPrice, 24700)
+})
+
+test('parking uses counted spaces per household, and school proximity affects location only once', () => {
+  const common = { communityAvg: 20000, listingMedian: 20000, parking: '811(1:0.5)', householdCount: '1705户' }
+  const withoutSchool = computeBaseline(context(common))
+  const result = computeBaseline(context({ ...common, schoolDistance: 250 }))
+  const parking = result.factors.find(f => f.key === 'parking')
+  assert.equal(parking.value, '0.476位/户')
+  assert.equal(parking.effect, '下调')
+  assert.match(parking.detail, /车位总数÷总户数/)
+  assert.equal(result.unitPrice - withoutSchool.unitPrice, Math.round(20000 * 0.15 * 0.55 * 0.05))
+  assert.equal(result.factors.find(f => f.key === 'school').effect, '计入位置分')
+  assert.equal(result.factors.find(f => f.key === 'ceilingHeightM').effect, '未单独调价')
+  assert.equal(result.factors.length, 5)
+  assert.equal(computeBaseline(context({ ...common, parking: '1705(1:1.0)' })).feature.parkingScore, 0)
 })

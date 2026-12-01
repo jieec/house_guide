@@ -25,6 +25,11 @@
     <view class="valuation-copy" wx:if="{{view.summary}}">{{view.summary}}</view>
     <view wx:if="{{view.buyerAdvice}}"><view class="valuation-label">买方建议</view><view class="valuation-copy">{{view.buyerAdvice}}</view></view>
     <view wx:if="{{view.disposalAdvice}}"><view class="valuation-label">卖方 / 银行处置意见</view><view class="valuation-copy">{{view.disposalAdvice}}</view></view>
+    <view class="valuation-subheading" wx:if="{{view.factors.length}}">影响估价的因素</view>
+    <view class="valuation-evidence" wx:for="{{view.factors}}" wx:key="key">
+      <view>{{item.label}} · {{item.value || '暂无数据'}}</view>
+      <view class="valuation-copy">{{item.effect}}　{{item.detail}}</view>
+    </view>
     <view class="valuation-subheading" wx:if="{{view.evidence.length}}">价格依据</view>
     <view class="valuation-evidence" wx:for="{{view.evidence}}" wx:key="id">
       <view>{{item.kindLabel}} · {{item.priceLabel}} {{item.unitLabel}}</view><view class="valuation-copy">{{item.dateLabel}} · {{item.sourceLabel}}</view>

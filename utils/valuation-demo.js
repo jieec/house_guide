@@ -47,6 +47,7 @@ function demoReport(request, scenario = 'normal') {
   if (scenario === 'error') throw Object.assign(new Error('演示：模拟接口连接失败，请重试或切换场景'), { code: 'DEMO_REQUEST_FAILED' })
   const house = request.targetType === 'house'
   const sourceHouse = getDemoHouse(scenario)
+  const sourceCommunity = getDemoCommunity(scenario)
   const overrides = request.overrides || {}
   let area = house ? (overrides.areaSqm !== undefined ? Number(overrides.areaSqm) : sourceHouse.area_sqm || null) : null
   if (!(Number.isFinite(area) && area > 0)) area = null
@@ -85,7 +86,17 @@ function demoReport(request, scenario = 'normal') {
   const reviewReasons = status === 'needs_review' ? [hasMissingArea ? '缺少真实面积，不能计算单套总价；候选结果待复核。' : '演示：候选价偏离基准，需人工复核，当前仍采用公式参考价。'] : []
   return clone({
     schemaVersion: '1.0', valuationId: 'demo-' + (request.requestId || scenario + '-' + Date.now()), status,
-    target, purpose: request.purpose || 'investment', isDemo: true, demoLabel: DEMO_LABEL, demoScenario: scenario,
+    target,
+    market: {
+      communityAvg: sourceCommunity.beike.avg_price || null, communityAvgSource: sourceCommunity.beike.avg_price ? 'community_reference' : null,
+      schoolDistance: parseFloat(sourceCommunity.pois.school[0].dist), stationDistance: parseFloat(sourceCommunity.pois.subway[0].dist)
+    },
+    communityFacts: {
+      buildYear: sourceCommunity.base.completionTime, developer: sourceCommunity.base.developer, propertyCompany: sourceCommunity.base.propertyCompany,
+      plotRatio: sourceCommunity.base.plotRatio, greeningRate: sourceCommunity.base.greenRate, householdCount: sourceCommunity.beike.household_count,
+      buildingCount: sourceCommunity.beike.building_count
+    },
+    purpose: request.purpose || 'investment', isDemo: true, demoLabel: DEMO_LABEL, demoScenario: scenario,
     baselineUnitPrice: baseline, modelUnitPrice: candidate, effectiveUnitPrice: effective,
     effectiveSource: effective === null ? null : status === 'model_estimate' ? 'model' : 'rule', totalPriceYuan: total,
     priceRange: status === 'model_estimate' ? modelEstimate.priceRange : null, modelEstimate,

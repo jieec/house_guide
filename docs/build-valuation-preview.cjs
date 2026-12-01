@@ -10,6 +10,7 @@ const client = require('../utils/valuation-client')
 const exporter = require('../utils/report-export')
 const layout = require('../utils/report-layout')
 const pdf = require('../utils/pdf')
+const { createFinanceDraft, confirmFinance } = require('../utils/report-finance')
 const output = path.join(root, 'output/pdf')
 const temp = path.join(root, 'tmp/pdfs/valuation-preview')
 
@@ -46,7 +47,12 @@ function verifyLayout(ctx, pages) {
 async function build(scenario, targetType = 'house') {
   const report = await client.createEvaluation({ targetType, houseId: targetType === 'house' ? 'demo-house-001' : undefined,
     communityId: targetType === 'community' ? 'demo-community-001' : undefined, requestId: 'preview-' + targetType + '-' + scenario }, { demo: true, scenario })
-  const data = exporter.collect({ data: { valuationReport: report, demoMode: true } })
+  const draft = createFinanceDraft(report)
+  const current = { valuationReport: report, demoMode: true, financeDraft: {
+    ...draft, priceWan: draft.priceWan || '200', deedRate: '1', vatRate: '0', incomeRate: '1'
+  } }
+  current.financeConfirmation = confirmFinance(current)
+  const data = exporter.collect({ data: current })
   const canvas = createCanvas(layout.width * 2, layout.height * 2)
   const ctx = canvas.getContext('2d')
   ctx.scale(2, 2)
