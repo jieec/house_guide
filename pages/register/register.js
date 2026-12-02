@@ -71,7 +71,12 @@ Page({
     const detail = (e && e.detail) || {}
     if (!detail.code || detail.errMsg !== 'getPhoneNumber:ok') {
       const message = String(detail.errMsg || '')
-      if (/privacy/i.test(message)) {
+      if (/api scope is not declared|errno\s*:\s*112/i.test(message)) {
+        this.setData({
+          privacyNeed: false,
+          authError: '微信隐私保护指引未声明“手机号”，请到公众平台补充手机号采集说明'
+        })
+      } else if (/privacy/i.test(message)) {
         this.setData({ privacyNeed: true, authError: '请先同意隐私保护指引，再点手机号登录' })
       } else {
         this.setData({ authError: '你取消了手机号授权，登录后才能使用评估功能' })
