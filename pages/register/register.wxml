@@ -27,6 +27,9 @@
     <button wx:if="{{!agreed}}" class="register-btn register-btn-disabled" bindtap="remindAgree">
       请先勾选同意隐私保护指引
     </button>
+    <button wx:elif="{{privacyNeed}}" class="register-btn" bindtap="authorizePrivacy">
+      同意隐私保护指引并继续
+    </button>
     <button wx:else class="register-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber" loading="{{authLoading}}" disabled="{{authLoading}}">
       {{authLoading ? '登录中…' : '手机号快捷登录'}}
     </button>

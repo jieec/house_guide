@@ -23,19 +23,25 @@ Page({
       fail: () => {}
     })
   },
+  requestPrivacy() {
+    if (typeof wx.requirePrivacyAuthorize !== 'function') {
+      this.setData({ agreed: true, privacyNeed: false, authError: '' })
+      return
+    }
+    wx.requirePrivacyAuthorize({
+      success: () => this.setData({ agreed: true, privacyNeed: false, authError: '' }),
+      fail: () => this.setData({ agreed: false, authError: '你还没有同意隐私保护指引，同意后才能登录' })
+    })
+  },
   toggleAgree() {
     if (this.data.agreed) {
       this.setData({ agreed: false, authError: '' })
       return
     }
-    if (this.data.privacyNeed && typeof wx.requirePrivacyAuthorize === 'function') {
-      wx.requirePrivacyAuthorize({
-        success: () => this.setData({ agreed: true, privacyNeed: false, authError: '' }),
-        fail: () => this.setData({ agreed: false, authError: '请先在小程序后台配置隐私保护指引后再试' })
-      })
-      return
-    }
-    this.setData({ agreed: true, authError: '' })
+    this.requestPrivacy()
+  },
+  authorizePrivacy() {
+    this.requestPrivacy()
   },
   remindAgree() {
     if (!this.data.agreed) {
@@ -66,7 +72,7 @@ Page({
     if (!detail.code || detail.errMsg !== 'getPhoneNumber:ok') {
       const message = String(detail.errMsg || '')
       if (/privacy/i.test(message)) {
-        this.setData({ privacyNeed: true, agreed: false, authError: '请先同意隐私保护指引' })
+        this.setData({ privacyNeed: true, authError: '请先同意隐私保护指引，再点手机号登录' })
       } else {
         this.setData({ authError: '你取消了手机号授权，登录后才能使用评估功能' })
       }
