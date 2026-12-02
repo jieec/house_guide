@@ -1,0 +1,31 @@
+<view class="register-page">
+  <image class="register-bg" src="/images/整体背景.jpg" mode="aspectFill"></image>
+  <view class="register-orbs">
+    <view class="orb orb-1"></view>
+    <view class="orb orb-2"></view>
+  </view>
+
+  <view class="register-card">
+    <view class="register-brand">
+      <view class="brand-mark"><view class="ic ic-home"></view></view>
+      <view>
+        <view class="brand-title">房产评估</view>
+        <view class="brand-sub">登录后使用完整评估功能</view>
+      </view>
+    </view>
+
+    <view class="register-title">手机号登录</view>
+    <view class="register-desc">首次登录会自动创建账号。手机号仅用于登录、账号识别和保存评估记录，不用于营销。</view>
+
+    <block wx:if="{{privacyNeed}}">
+      <button class="register-btn" bindtap="authorizePrivacy">同意隐私保护指引并继续</button>
+    </block>
+    <button wx:else class="register-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber" loading="{{authLoading}}" disabled="{{authLoading}}">
+      {{authLoading ? '登录中…' : '手机号快捷登录'}}
+    </button>
+
+    <view wx:if="{{authError}}" class="register-error">{{authError}}</view>
+    <view class="register-privacy" bindtap="openPrivacy">《隐私保护指引》</view>
+    <view class="register-note">未登录无法进入房源和评估页面</view>
+  </view>
+</view>
