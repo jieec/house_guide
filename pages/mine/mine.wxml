@@ -27,6 +27,27 @@
       </view>
     </view>
 
+<view class="card animated auth-card">
+  <view class="card-title">{{user ? '账号已登录' : '手机号登录'}}</view>
+  <block wx:if="{{user}}">
+    <view class="auth-status">已绑定 {{user.phoneMasked}}</view>
+    <view class="auth-desc">登录后可保存评估记录，并在不同设备上识别你的账号。</view>
+    <button class="button button-ghost auth-button" bindtap="logout">退出登录</button>
+    <view class="auth-link auth-link-danger" bindtap="deleteAccount">注销账号</view>
+  </block>
+  <block wx:else>
+    <view class="auth-desc">手机号仅用于登录和保存评估记录，不会用于营销。未登录也可以继续浏览。</view>
+    <block wx:if="{{privacyNeed}}">
+      <button class="button button-primary auth-button" bindtap="authorizePrivacy">同意隐私保护指引并继续</button>
+    </block>
+    <button wx:else class="button button-primary auth-button" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber" loading="{{authLoading}}" disabled="{{authLoading}}">
+      {{authLoading ? '登录中…' : '手机号快捷登录'}}
+    </button>
+    <view class="auth-link" bindtap="openPrivacy">查看隐私保护指引</view>
+  </block>
+  <view wx:if="{{authError}}" class="auth-error">{{authError}}</view>
+</view>
+
 <view class="card animated">
   <view class="card-title">当前定位</view>
   <block wx:if="{{location && location.city}}">

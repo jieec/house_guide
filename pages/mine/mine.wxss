@@ -444,3 +444,44 @@
   color: #9490B2;
   margin-top: 6rpx;
 }
+
+/* 手机号登录 */
+.auth-card {
+  position: relative;
+}
+.auth-status {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #52467B;
+  margin: 4rpx 0 8rpx;
+}
+.auth-desc {
+  font-family: var(--font-serif);
+  font-size: 24rpx;
+  line-height: 1.7;
+  color: #6B6890;
+  margin: 6rpx 0 18rpx;
+}
+.auth-button {
+  width: 100%;
+  margin-top: 4rpx;
+}
+.auth-link {
+  margin-top: 16rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: #625A9A;
+  text-decoration: underline;
+}
+.auth-link-danger {
+  color: #B23B4A;
+}
+.auth-error {
+  margin-top: 14rpx;
+  font-size: 23rpx;
+  line-height: 1.6;
+  color: #B23B4A;
+}
+.auth-button::after {
+  border: none;
+}

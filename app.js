@@ -1,6 +1,7 @@
 App({
   globalData: {
-    location: null
+    location: null,
+    user: null
   },
   onLaunch() {
     if (wx.cloud) {
@@ -12,6 +13,10 @@ App({
     const loc = wx.getStorageSync('location')
     if (loc) {
       this.globalData.location = loc
+    }
+    const user = wx.getStorageSync('auth_user_v1')
+    if (user && user.phoneBound) {
+      this.globalData.user = user
     }
   },
   
