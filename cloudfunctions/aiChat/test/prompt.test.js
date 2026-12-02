@@ -1,6 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { buildMessages } = require('../lib/prompt')
+const { buildMessages, PROMPT_VERSION } = require('../lib/prompt')
+const { computeBaseline } = require('../lib/baseline')
 const { generateEstimate } = require('../lib/providers')
 
 test('prompt retains citable comparison facts and knowledge provenance without sending report metadata', () => {
@@ -83,4 +84,24 @@ test('the prompt describes the V5 market and auction tracks, selection and schoo
   assert.match(system.content, /market.roomComparison.evidenceIds/)
   assert.match(system.content, /不能推断入学资格/)
   assert.equal(JSON.parse(user.content).evidence[0].bedrooms, 2)
+})
+
+test('the Gree Coast 96 sqm prompt identifies the market weights independently of the auction comparison', () => {
+  const context = {
+    target: { type: 'house', propertyType: '住宅', areaSqm: 96 },
+    market: { communityAvg: 24834, listingMedian: 17978, listingP25: 17978, recentDealAvg: 13301, dealCount: 1, parkDistance: 217 }
+  }
+  const baseline = computeBaseline(context)
+  const [, user] = buildMessages({ context, baseline })
+  const actual = JSON.parse(user.content).baseline
+  assert.equal(PROMPT_VERSION, 'valuation-json-v5.1')
+  assert.deepEqual(actual.marketComponents, [
+    { source: '小区均价', unitPrice: 24834, weight: 0.7 }, { source: '挂牌中位', unitPrice: 17978, weight: 0.3 }
+  ])
+  assert.equal(actual.marketBasis, '住宅市场加权')
+  assert.equal(actual.marketBase, 22777)
+  assert.equal(actual.unitPrice, 22840)
+  assert.equal(actual.auctionReferenceUnitPrice, 15232)
+  assert.deepEqual(baseline.components.map(it => it.weight), [0.5, 0.5])
+  for (const key of ['components', 'basis', 'v4UnitPrice', 'auctionUnitPrice']) assert.equal(key in actual, false)
 })

@@ -79,6 +79,28 @@ test('invalid and overflowing inputs are not used in the baseline', () => {
   assert.equal(computeBaseline(context({ communityAvg: 20000, recentDealAvg: 22000, dealCount: 1.5 })).unitPrice, 17000)
 })
 
+test('market components describe each selected fallback and commercial price source', () => {
+  const refs = { listingMedian: 12000, listingAvg: 15000, communityAvg: 18000, listingP25: 10000 }
+  for (const [market, propertyType, source, expected] of [
+    [refs, '商铺', '挂牌中位', 12000],
+    [{ ...refs, listingMedian: null }, '商铺', '挂牌均价', 15000],
+    [{ ...refs, listingMedian: null, listingAvg: null }, '商铺', '小区均价', 18000],
+    [{ listingP25: 10000 }, '商铺', '挂牌P25×95%', 9500],
+    [{ listingMedian: 12000 }, '住宅', '挂牌中位', 12000],
+    [{ listingAvg: 15000 }, '住宅', '挂牌均价', 15000],
+    [{ communityAvg: 18000 }, '住宅', '小区均价×85%', 15300],
+    [{ listingP25: 10000, listingMedian: 12000 }, '住宅', '挂牌P25×95%', 9500],
+    [{ recentDealAvg: 13500, dealCount: 1 }, '住宅', '普通成交均价', 13500]
+  ]) {
+    const result = computeBaseline(context(market, { propertyType }))
+    assert.deepEqual(result.marketComponents, [{ source, unitPrice: expected, weight: 1 }])
+    assert.equal(result.marketBase, expected)
+  }
+  const missing = computeBaseline(context())
+  assert.deepEqual(missing.marketComponents, [])
+  assert.equal(missing.marketBase, null)
+})
+
 test('V5 applies floor, parking and location corrections', () => {
   const result = computeBaseline(context({
     communityAvg: 30000, listingMedian: 28000, listingP25: 26000,

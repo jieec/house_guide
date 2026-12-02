@@ -169,18 +169,28 @@ function computeBaseline(context) {
   }
   const v4UnitPrice = components.reduce((sum, component) => sum + component.unitPrice * component.weight, 0) || 0
 
-  // V5 市场轨：社区均价 70% + 挂牌中位 30%；商业用挂牌价，避免住宅均价兜底
+  // Each selected input carries its weight so the explanation uses exactly the
+  // inputs that produced marketBase. Keep the original V4 fields for saved reports.
   const isCommercial = /商业|商铺|办公|写字楼|厂房|工业/.test(target.propertyType || '')
-  let marketBase = 0
-  if (isCommercial) {
-    marketBase = positive(market.listingMedian) || positive(market.listingAvg) || communityAvg || v4UnitPrice
-  } else if (communityAvg && listingMedian) {
-    marketBase = communityAvg * 0.7 + listingMedian * 0.3
-  } else if (communityAvg) {
-    marketBase = v4UnitPrice || communityAvg * 0.85
-  } else {
-    marketBase = v4UnitPrice || listingMedian || positive(market.listingAvg) || 0
+  const fallbackSources = { sale_deal: '普通成交均价', listing: '挂牌P25×95%', community_reference: '小区均价×85%' }
+  let marketBasis = '缺项回退沿用V4参考'
+  let marketComponents = components.map(({ kind, unitPrice, weight }) => ({ source: fallbackSources[kind], unitPrice, weight }))
+  if (!isCommercial && communityAvg && listingMedian) {
+    marketBasis = '住宅市场加权'
+    marketComponents = [
+      { source: '小区均价', unitPrice: communityAvg, weight: 0.7 },
+      { source: '挂牌中位', unitPrice: listingMedian, weight: 0.3 }
+    ]
+  } else if (isCommercial || !v4UnitPrice) {
+    const sources = [['挂牌中位', listingMedian], ['挂牌均价', positive(market.listingAvg)]]
+    if (isCommercial) sources.push(['小区均价', communityAvg])
+    const selected = sources.find(([, value]) => value)
+    if (selected) {
+      marketBasis = isCommercial ? '商业市场单项参考' : '住宅缺项单项参考'
+      marketComponents = [{ source: selected[0], unitPrice: selected[1], weight: 1 }]
+    }
   }
+  const marketBase = marketComponents.reduce((sum, item) => sum + item.unitPrice * item.weight, 0)
 
   const feature = featureAdjustment(context)
   const marketRaw = marketBase > 0 ? marketBase * (1 + feature.adjustment) : 0
@@ -214,6 +224,8 @@ function computeBaseline(context) {
     marketValue: roundedMarketValue,
     v4UnitPrice: v4UnitPrice || null,
     auctionUnitPrice,
+    marketBasis: marketComponents.length ? marketBasis : '缺少市场价格依据',
+    marketComponents,
     marketBase: roundedPrice(marketBase),
     feature: {
       adjustment: feature.adjustment,

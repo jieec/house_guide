@@ -239,20 +239,105 @@ test('a capture failure cleans up generated images and restores canvas for the n
   assert.equal(page._exportingReport, false)
 })
 
-test('typical valuation is four bounded A4 pages with price, factors, recent evidence, scenarios and confirmed budget', () => {
+test('typical valuation opens with four business sections followed by its supporting records', () => {
   const r = fixture({ communityFacts: { address: '样例路12号', buildYear: 2016, householdCount: '860户', buildingCount: '37栋', parking: '1.2:1' },
     market: { communityAvg: 25200, schoolDistance: 600, roomComparison: { targetBedrooms: 3, matchedCount: 1, usedCount: 1, evidenceIds: ['ev_demo_1'] } },
     baseline: { marketBase: 25500, feature: { adjustmentPct: '1.1%' }, factors: [{ key: 'rooms', label: '居室户型', value: '3 室', effect: '同居室选样', detail: '优先选择同小区普通成交。' }] } })
   const data = exporter.collect({ data: withBudget(r) })
   const pages = layout.buildPages(measureContext(), data)
   const texts = pages.map(page => page.commands.filter(c => c.type === 'text').map(c => c.text).join(''))
-  assert.equal(texts.length, 4)
+  assert.deepEqual(pages.map(page => page.section), ['估价结论与房产概况', '估价结果', '购置建议与核验事项', '贷款测算与交易税费', '估价依据与核查明细'])
   for (const fact of ['样例路12号', '26,000', '234.00 万元', '2340000 元', '25200 元/㎡', '1.2:1', '10 年', '同居室选样']) assert.ok(texts[0].includes(fact), fact)
   for (const fact of ['普通成交', '25800 元/㎡', 'ev_demo_1', '距数据时点 7 天']) assert.ok(texts[1].includes(fact), fact)
   for (const use of ['刚需自住', '改善置换', '出租持有']) assert.ok(texts[2].includes(use))
   for (const fact of ['预算总价', '贷款本金', '契税', '增值税及附加', '三项税费合计', '0% · 0 元']) assert.ok(texts[3].includes(fact), fact)
   assert.ok(texts[0].includes('37栋 · 860户'))
   assert.doesNotMatch(texts[0], /户\s*户|栋\s*栋/)
+})
+
+test('every frozen evidence record, model adjustment, reference and warning reaches the paginated PDF', () => {
+  const kinds = ['sale_deal', 'auction_deal', 'listing', 'rent', 'filing_reference', 'community_reference']
+  const evidence = Array.from({ length: 60 }, (_, i) => ({
+    id: 'ev_item_' + (100 + i), kind: kinds[i % kinds.length], sourceRecordId: 'db_' + (100 + i),
+    source: '成交与报价核查库', url: 'https://example.test/house/' + (100 + i),
+    unitPrice: i % kinds.length === 3 ? 73.55 : 20000 + i, areaSqm: 120, date: '2026-11-01'
+  }))
+  Object.assign(evidence[0], { bedrooms: 4, floor: 8, ceilingHeightM: 3.2, comparisonAttributes: {
+    propertyType: '住宅', totalFloors: 15, orientation: '南向', decoration: '精装', buildYear: 2010,
+    structure: '钢筋混凝土结构', managementGrade: '完善', layoutQuality: '合理', streetNoise: '不临街安静',
+    roofType: '坡屋面', hasBasement: false, privateYard: true, elevator: false
+  } })
+  const candidate = { ...fixture().modelEstimate, summary: '候选估价说明原文完整。',
+    buyerAdvice: '买方须核对产权。', disposalAdvice: '处置须核对腾退时间。',
+    evidenceIds: evidence.slice(-2).map(e => e.id), missingFields: ['装修资金需求'],
+    adjustments: Array.from({ length: 9 }, (_, i) => ({ factor: '因素' + i,
+      description: '该项逐笔对照。'.repeat(125) + '终点' + i, evidenceIds: [evidence[i].id] })) }
+  const report = fixture({ status: 'needs_review', evidence, modelEstimate: candidate, summary: null, buyerAdvice: null, disposalAdvice: null,
+    market: { listingP25: 18881, listingSampleCount: 77, recentDealAvg: 19666, recentDealSource: 'community_deal_summary', dealCount: 31 },
+    knowledgeUsed: [{ id: 'guide_id', title: '评估依据', content: '适用于普通住宅的修正细则。', version: '2026版', sourceUrl: 'https://example.test/guide' }],
+    warnings: ['部分样本缺少合同核验。'], baseline: { warnings: ['部分样本缺少合同核验。', '物业记录需核验。'] } })
+  const data = exporter.collect({ data: withBudget(report) })
+  const appendix = data.sections.find(section => section.number === '附录')
+  const pages = layout.buildPages(measureContext(), data)
+  assert.ok(pages.filter(page => page.section === appendix.title).length > 2)
+  const rendered = pages.flatMap(page => page.commands.filter(c => c.type === 'text').map(c => c.text)).join('')
+  const renderedValues = pages.filter(page => page.section === appendix.title)
+    .flatMap(page => page.commands.filter(c => c.type === 'text' && c.size === 15 && c.x > layout.width / 4).map(c => c.text)).join('')
+  for (const item of evidence) {
+    const record = appendix.items.find(row => row.note && row.note.includes('源记录 ' + item.sourceRecordId))
+    assert.ok(record, item.sourceRecordId)
+    assert.ok(record.note.includes(item.id))
+    assert.ok(record.value.includes(item.unitPrice + (item.kind === 'rent' ? ' 元/㎡/月' : ' 元/㎡')))
+    assert.ok(rendered.includes(item.url), item.url)
+  }
+  for (const word of ['4 室', '8 层 / 共 15 层', '3.2 米', '物业管理完善', '户型合理', '无电梯', '无地下室', '有独立庭院']) {
+    assert.ok(appendix.items.find(row => row.note && row.note.includes('源记录 db_100')).value.includes(word))
+  }
+  for (const a of candidate.adjustments) {
+    const entry = appendix.items.find(it => it.label === a.factor)
+    assert.equal(entry.value, a.description)
+    assert.equal(entry.note, '引用证据 ' + a.evidenceIds[0])
+    assert.ok(renderedValues.includes(a.description))
+  }
+  const references = appendix.items.find(it => it.label === '估价结论引用证据')
+  assert.equal(references.value, candidate.evidenceIds.join('、'))
+  for (const word of [candidate.summary, candidate.buyerAdvice, candidate.disposalAdvice, '装修资金需求',
+    '适用于普通住宅的修正细则。', 'guide_id', '2026版', 'https://example.test/guide', '物业记录需核验。',
+    '18881 元/㎡', '77 条挂牌样本', '19666 元/㎡', '小区成交汇总', '31 笔成交']) assert.ok(rendered.includes(word), word)
+  assert.equal(rendered.split(candidate.buyerAdvice).length - 1, 1)
+  assert.equal(rendered.split('部分样本缺少合同核验。').length - 1, 1)
+})
+
+test('a historical report without evidence, model or sources creates no empty appendix', () => {
+  const r = fixture({ status: 'rule_only', evidence: [], modelEstimate: null })
+  const data = exporter.collect({ data: withBudget(r) })
+  assert.deepEqual(data.sections.map(s => s.number), ['01', '02', '03', '04'])
+})
+
+test('knowledge with missing provenance stays traceable without exposing backend warning codes', () => {
+  const r = fixture({ knowledgeUsed: [{ id: 'k_first', title: '评估依据', version: '1' }, { id: 'k_second', title: '市场说明' }],
+    warnings: ['KNOWLEDGE_SOURCE_MISSING:k_first', 'KNOWLEDGE_SOURCE_MISSING:k_second', '历史成交需核验', 'KNOWLEDGE_SOURCE_MISSING:k_old'],
+    baseline: { warnings: ['KNOWLEDGE_SOURCE_MISSING:k_first', '历史成交需核验'] } })
+  const data = exporter.collect({ data: withBudget(r) })
+  const rows = data.sections.find(s => s.number === '附录').items.filter(it => it.group === '数据质量与使用限制')
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0].value, '历史成交需核验')
+  assert.match(rows[1].value, /3 项参考资料缺少原始出处/)
+  assert.equal(rows[1].note, '《评估依据》（k_first）、《市场说明》（k_second）、资料编号 k_old')
+  assert.doesNotMatch(allText(data), /KNOWLEDGE_SOURCE_MISSING/)
+})
+
+test('first page explains the saved market price selection and never substitutes the alternate auction weights', () => {
+  const baseline = { marketBase: 22777, marketBasis: '住宅市场加权', marketComponents: [
+    { source: '小区均价', unitPrice: 24834, weight: .7 }, { source: '挂牌中位', unitPrice: 17978, weight: .3 }
+  ], components: [{ kind: 'sale_deal', unitPrice: 13301, weight: .5 }, { kind: 'listing', unitPrice: 17079.1, weight: .5 }] }
+  const basis = b => exporter.collect({ data: withBudget(fixture({ baseline: b })) }).sections[0].items.find(x => x.label === '市场基价取值')
+  assert.equal(basis(baseline).value, '住宅市场加权')
+  assert.equal(basis(baseline).note, '小区均价 24834 元/㎡ × 70% + 挂牌中位 17978 元/㎡ × 30%')
+  const old = { marketBase: baseline.marketBase, components: baseline.components }
+  assert.match(basis(old).value, /未记录具体取值方法/)
+  assert.match(basis(old).note, /未记录完整/)
+  assert.doesNotMatch(basis({ ...baseline, marketComponents: [{ source: '小区均价', unitPrice: 24834 }] }).note, /%/)
 })
 
 test('unconfirmed and changed budgets block PDF before canvas capture', async () => {

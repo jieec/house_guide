@@ -41,7 +41,8 @@ function valuationPages(ctx, data, font) {
     if (data.isDemo) text('演示数据 · 仅用于功能验证', W - M - 170, 31, 14, warning, true)
     box(M, 58, CW, 1, line)
     text(section.number, M, 75, 26, '#7a7290', true)
-    text((section.heading || section.title) + (continued ? '（续）' : ''), M + 56, 73, 29, deep, true)
+    const headingX = section.number === '附录' ? M + 69 : M + 56
+    text((section.heading || section.title) + (continued ? '（续）' : ''), headingX, 73, 29, deep, true)
     y = 119
   }
   function headline() {
