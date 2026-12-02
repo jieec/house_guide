@@ -115,6 +115,52 @@
 .register-btn::after {
   border: none;
 }
+.register-btn-disabled {
+  background: #D8D4E4;
+  color: #77708E;
+  box-shadow: none;
+}
+
+.register-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 12rpx;
+  margin: 0 0 22rpx;
+  padding: 2rpx 0;
+}
+.agree-box {
+  flex: 0 0 auto;
+  width: 34rpx;
+  height: 34rpx;
+  margin-top: 2rpx;
+  box-sizing: border-box;
+  border-radius: 9rpx;
+  border: 2rpx solid #BDB6D3;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.agree-box.checked {
+  border-color: #625A9A;
+  background: #625A9A;
+}
+.agree-check {
+  color: #FFFFFF;
+  font-size: 25rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+.agree-text {
+  flex: 1;
+  color: #6B6890;
+  font-size: 23rpx;
+  line-height: 1.55;
+}
+.agree-link {
+  color: #625A9A;
+  text-decoration: underline;
+}
 
 .register-error {
   margin-top: 18rpx;

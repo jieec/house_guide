@@ -17,15 +17,21 @@
     <view class="register-title">手机号登录</view>
     <view class="register-desc">首次登录会自动创建账号。手机号仅用于登录、账号识别和保存评估记录，不用于营销。</view>
 
-    <block wx:if="{{privacyNeed}}">
-      <button class="register-btn" bindtap="authorizePrivacy">同意隐私保护指引并继续</button>
-    </block>
+    <view class="register-agree" bindtap="toggleAgree">
+      <view class="agree-box {{agreed ? 'checked' : ''}}">
+        <view wx:if="{{agreed}}" class="agree-check">✓</view>
+      </view>
+      <view class="agree-text">我已阅读并同意 <text class="agree-link" catchtap="openPrivacy">《隐私保护指引》</text></view>
+    </view>
+
+    <button wx:if="{{!agreed}}" class="register-btn register-btn-disabled" bindtap="remindAgree">
+      请先勾选同意隐私保护指引
+    </button>
     <button wx:else class="register-btn" open-type="getPhoneNumber" bindgetphonenumber="onGetPhoneNumber" loading="{{authLoading}}" disabled="{{authLoading}}">
       {{authLoading ? '登录中…' : '手机号快捷登录'}}
     </button>
 
     <view wx:if="{{authError}}" class="register-error">{{authError}}</view>
-    <view class="register-privacy" bindtap="openPrivacy">《隐私保护指引》</view>
     <view class="register-note">未登录无法进入房源和评估页面</view>
   </view>
 </view>

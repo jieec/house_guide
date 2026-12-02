@@ -5,7 +5,8 @@ Page({
   data: {
     authLoading: false,
     authError: '',
-    privacyNeed: false
+    privacyNeed: false,
+    agreed: false
   },
   onLoad() {
     if (auth.getUser()) return wx.reLaunch({ url: '/pages/index/index' })
@@ -22,14 +23,24 @@ Page({
       fail: () => {}
     })
   },
-  authorizePrivacy() {
-    if (typeof wx.requirePrivacyAuthorize !== 'function') {
-      return this.setData({ privacyNeed: false })
+  toggleAgree() {
+    if (this.data.agreed) {
+      this.setData({ agreed: false, authError: '' })
+      return
     }
-    wx.requirePrivacyAuthorize({
-      success: () => this.setData({ privacyNeed: false, authError: '' }),
-      fail: () => this.setData({ authError: '需要同意隐私保护指引后才能登录' })
-    })
+    if (this.data.privacyNeed && typeof wx.requirePrivacyAuthorize === 'function') {
+      wx.requirePrivacyAuthorize({
+        success: () => this.setData({ agreed: true, privacyNeed: false, authError: '' }),
+        fail: () => this.setData({ agreed: false, authError: '请先在小程序后台配置隐私保护指引后再试' })
+      })
+      return
+    }
+    this.setData({ agreed: true, authError: '' })
+  },
+  remindAgree() {
+    if (!this.data.agreed) {
+      wx.showToast({ title: '请先勾选同意隐私保护指引', icon: 'none' })
+    }
   },
   openPrivacy() {
     if (typeof wx.openPrivacyContract === 'function') {
@@ -48,11 +59,14 @@ Page({
     })
   },
   onGetPhoneNumber(e) {
+    if (!this.data.agreed) {
+      return wx.showToast({ title: '请先勾选同意隐私保护指引', icon: 'none' })
+    }
     const detail = (e && e.detail) || {}
     if (!detail.code || detail.errMsg !== 'getPhoneNumber:ok') {
       const message = String(detail.errMsg || '')
       if (/privacy/i.test(message)) {
-        this.setData({ privacyNeed: true, authError: '请先同意隐私保护指引' })
+        this.setData({ privacyNeed: true, agreed: false, authError: '请先同意隐私保护指引' })
       } else {
         this.setData({ authError: '你取消了手机号授权，登录后才能使用评估功能' })
       }
@@ -68,8 +82,7 @@ Page({
       .catch(error => {
         this.setData({
           authLoading: false,
-          authError: error && error.message ? error.message : '登录失败，请重试',
-          privacyNeed: /隐私|privacy/i.test(String(error && error.message || '')) ? true : this.data.privacyNeed
+          authError: error && error.message ? error.message : '登录失败，请重试'
         })
       })
   }
