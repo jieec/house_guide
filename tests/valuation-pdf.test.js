@@ -31,6 +31,16 @@ function measureContext() {
   return { font: '', measureText(text) { const size = Number((this.font.match(/(\d+)px/) || [0, 18])[1]); return { width: Array.from(String(text)).reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? size : size * .56), 0) } } }
 }
 function allText(data) { return data.sections.flatMap(section => section.items.map(item => [item.label, item.value, item.note].join(' '))).join('\n') }
+function paintedText(pages) {
+  return pages.flatMap(page => page.commands.filter(c => c.type === 'text').map(c => c.text)).join('')
+}
+function readable(text) { return text.replace(/[\s,，]/g, '') }
+function noInternalReferences(text) {
+  const forbidden = /(?:ev|h|c|k|v|db)_[a-z0-9_]+|https?:\/\/|\bhouses\b|\bcommunities\b|sourceRecordId|evidenceIds|KNOWLEDGE_SOURCE_MISSING|MODEL_TIMEOUT|valuation-json-v|baseline-v|引用证据|源记录|快照|复核阈值/i
+  const found = text.match(forbidden)
+  assert.ok(!found, found && 'Printed internal term: ' + found[0])
+}
+
 
 test('structured collector uses one valuation snapshot and never reads legacy local forms', () => {
   global.wx = { getStorageSync() { throw new Error('legacy storage must not be read') } }
@@ -52,10 +62,13 @@ test('review candidate is clearly separated from the rule price used by the repo
   const data = exporter.collect({ data: { valuationReport: fixture({ status: 'needs_review', effectiveUnitPrice: 25000, effectiveSource: 'rule', totalPriceYuan: 2250000, priceRange: null, buyerAdvice: null, disposalAdvice: null, summary: null, reviewReasons: ['偏离阈值待校准'] }) } })
   assert.equal(data.valuationSummary.unitPrice, '25000')
   assert.equal(data.valuationSummary.totalPrice, '2250000 元')
-  assert.equal(data.valuationSummary.source, '公式基准参考')
-  assert.match(allText(data), /模型候选价（待复核）/)
-  assert.match(allText(data), /候选参考区间（待复核）/)
-  assert.match(allText(data), /未作为已采用结论/)
+  const pages = layout.buildPages(measureContext(), data)
+  const priceText = readable(paintedText(pages.filter(p => p.section === data.sections[1].title)))
+  assert.match(priceText, /复核/)
+  assert.match(priceText, /26000元\/㎡/)
+  assert.match(priceText, /25000[–—至-]27000元\/㎡/)
+  assert.match(priceText, /25000元\/㎡/)
+  noInternalReferences(paintedText(pages))
 })
 
 test('review PDF preserves exact server candidate total and keeps price details together', () => {
@@ -66,19 +79,16 @@ test('review PDF preserves exact server candidate total and keeps price details 
   r.target.areaSqm = 96
   r.modelEstimate = { ...r.modelEstimate, unitPrice: 15900, totalPriceYuan: 1526400, priceRange: { low: 14800, high: 17200 } }
   const data = exporter.collect({ data: { valuationReport: r, area: 999, evalPer: 999999 } })
-  const prices = data.sections.find(section => section.number === '02').items
-  const candidate = prices.find(item => item.label === '候选总价（待复核）')
-  assert.equal(candidate.value, '1526400 元')
-  assert.equal(candidate.warning, true)
-  assert.match(candidate.note, /尚未采纳/)
-  assert.equal(prices.find(item => item.label === '采用总价').value, '1819296 元')
   const pages = layout.buildPages(measureContext(), data)
-  const detailPages = pages.filter(page => page.section === '估价结果' && page.commands.some(c => c.text === '价格明细'))
-  assert.equal(detailPages.length, 1)
-  const detailText = detailPages[0].commands.filter(c => c.type === 'text').map(c => c.text).join('')
-  assert.match(detailText, /1526400 元/)
-  assert.match(detailText, /1819296 元/)
-  r.reviewReasons.forEach(reason => assert.ok(detailText.includes(reason)))
+  const detailPages = pages.filter(page => page.section === data.sections[1].title)
+  assert.ok(detailPages.some(page => {
+    const text = readable(paintedText([page]))
+    return text.includes('1526400元') && text.includes('1819296元') && text.includes('待复核')
+  }), 'keep exact review and adopted totals together')
+  const details = paintedText(detailPages)
+  assert.match(details, /楼层/)
+  assert.match(details, /占用|出租/)
+  noInternalReferences(paintedText(pages))
   assert.equal(pages.some(page => page.commands.some(c => c.text === '演示数据 · 仅用于功能验证')), false)
 })
 
@@ -120,18 +130,26 @@ test('the current cloud rule and a separate model candidate survive the page and
   assert.equal(data.valuationId, r.valuationId)
   assert.equal(data.valuationSummary.unitPrice, '25000')
   assert.equal(data.valuationSummary.totalPrice, '2250000 元')
-  assert.match(allText(data), /候选总价（待复核） 2295000 元/)
-  assert.match(allText(data), /基准规则：baseline-v5/)
+  const detail = readable(paintedText(layout.buildPages(measureContext(), data)))
+  assert.ok(detail.includes('2295000元') && detail.includes('待复核'))
+  assert.equal(data.valuationSnapshot.versions.rule, r.versions.rule)
+  noInternalReferences(detail)
 })
 
 test('timeout fallback and insufficient evidence do not fabricate model advice or zero price', () => {
   const fallback = exporter.collect({ data: { valuationReport: fixture({ status: 'rule_only', effectiveUnitPrice: 25000, effectiveSource: 'rule', totalPriceYuan: 2250000, modelUnitPrice: null, modelEstimate: null, priceRange: null, buyerAdvice: null, disposalAdvice: null, summary: null, fallbackReason: 'MODEL_TIMEOUT' }) } })
-  assert.match(allText(fallback), /MODEL_TIMEOUT/)
-  assert.match(allText(fallback), /模型意见未采用/)
+  const fallbackText = paintedText(layout.buildPages(measureContext(), fallback))
+  noInternalReferences(fallbackText)
+  assert.match(fallbackText, /超时|未能完成|未返回|未取得|暂无可采用的AI估价/)
+  assert.match(readable(fallbackText), /25000元\/㎡/)
+  assert.equal(fallback.valuationSnapshot.fallbackReason, 'MODEL_TIMEOUT')
   const empty = exporter.collect({ data: { valuationReport: fixture({ status: 'insufficient_data', baselineUnitPrice: null, effectiveUnitPrice: null, effectiveSource: null, totalPriceYuan: null, modelUnitPrice: null, modelEstimate: null, priceRange: null, evidence: [] }) } })
   assert.equal(empty.valuationSummary.unitPrice, '暂无数据')
   assert.equal(empty.valuationSummary.totalPrice, '暂无数据')
   assert.equal(empty.chart.some(row => row.value === '0'), false)
+  const emptyText = paintedText(layout.buildPages(measureContext(), empty))
+  assert.match(emptyText, /资料不足|数据不足|暂无数据|暂无法/)
+  noInternalReferences(emptyText)
 })
 
 test('missing house area and community reports never borrow a mean area to calculate total', () => {
@@ -153,12 +171,12 @@ test('missing house area and community reports never borrow a mean area to calcu
 
 test('every dynamically paginated page retains the demo label and long text remains intact', () => {
   const r = fixture()
-  r.disposalAdvice = '长处置意见需要完整保留。'.repeat(600) + 'END_OF_DISPOSAL'
+  r.disposalAdvice = '长处置意见需要完整保留。'.repeat(600) + '请确认腾退日期。'
   const data = exporter.collect({ data: { valuationReport: r } })
   const pages = layout.buildPages(measureContext(), data)
   assert.ok(pages.length > 6)
   assert.ok(pages.every(page => page.commands.some(command => command.type === 'text' && command.text === '演示数据 · 仅用于功能验证')))
-  assert.ok(pages.flatMap(page => page.commands).filter(command => command.type === 'text').map(command => command.text).join('').includes('END_OF_DISPOSAL'))
+  assert.ok(paintedText(pages).includes('请确认腾退日期。'))
   for (const page of pages) for (const command of page.commands) {
     if (command.type === 'rect') assert.ok(command.y >= 0 && command.y + command.h <= layout.height)
     else assert.ok(command.y >= 0 && command.y + command.size <= layout.height)
@@ -246,21 +264,29 @@ test('typical valuation opens with four business sections followed by its suppor
   const data = exporter.collect({ data: withBudget(r) })
   const pages = layout.buildPages(measureContext(), data)
   const texts = pages.map(page => page.commands.filter(c => c.type === 'text').map(c => c.text).join(''))
-  assert.deepEqual(pages.map(page => page.section), ['估价结论与房产概况', '估价结果', '购置建议与核验事项', '贷款测算与交易税费', '估价依据与核查明细'])
-  for (const fact of ['样例路12号', '26,000', '234.00 万元', '2340000 元', '25200 元/㎡', '1.2:1', '10 年', '同居室选样']) assert.ok(texts[0].includes(fact), fact)
-  for (const fact of ['普通成交', '25800 元/㎡', 'ev_demo_1', '距数据时点 7 天']) assert.ok(texts[1].includes(fact), fact)
-  for (const use of ['刚需自住', '改善置换', '出租持有']) assert.ok(texts[2].includes(use))
-  for (const fact of ['预算总价', '贷款本金', '契税', '增值税及附加', '三项税费合计', '0% · 0 元']) assert.ok(texts[3].includes(fact), fact)
-  assert.ok(texts[0].includes('37栋 · 860户'))
+  assert.deepEqual([...new Set(pages.map(p => p.section))], data.sections.map(s => s.title))
+  assert.deepEqual(data.sections.map(s => s.number), ['01', '02', '03', '04', '附录'])
+  const first = readable(texts[0])
+  for (const fact of ['样例路12号', '26000', '234.00万元', '25200元/㎡', '1.2:1', '10年']) assert.ok(first.includes(fact), fact)
+  const amounts = pages[0].commands.filter(c => c.type === 'text')
+  const total = amounts.find(c => c.text.includes('234.00'))
+  const unit = amounts.find(c => readable(c.text).includes('26000'))
+  assert.ok(total && unit && total.size >= 24 && unit.size >= 20, 'headline prices stand out above 15px body text')
+  const sectionText = number => readable(paintedText(pages.filter(page => page.section === data.sections[number - 1].title)))
+  for (const fact of ['成交', '25800元/㎡', '2026-11-10', '7天']) assert.ok(sectionText(2).includes(fact), fact)
+  for (const use of ['刚需自住', '改善置换', '出租持有']) assert.ok(sectionText(3).includes(use))
+  for (const fact of ['预算总价', '贷款本金', '契税', '增值税及附加', '三项税费合计', '0元']) assert.ok(sectionText(4).includes(fact), fact)
+  assert.ok(first.includes('37栋') && first.includes('860户'))
+  noInternalReferences(paintedText(pages))
   assert.doesNotMatch(texts[0], /户\s*户|栋\s*栋/)
 })
 
-test('every frozen evidence record, model adjustment, reference and warning reaches the paginated PDF', () => {
+test('all frozen market observations and substantive adjustment notes reach the PDF without their storage identifiers', () => {
   const kinds = ['sale_deal', 'auction_deal', 'listing', 'rent', 'filing_reference', 'community_reference']
   const evidence = Array.from({ length: 60 }, (_, i) => ({
     id: 'ev_item_' + (100 + i), kind: kinds[i % kinds.length], sourceRecordId: 'db_' + (100 + i),
-    source: '成交与报价核查库', url: 'https://example.test/house/' + (100 + i),
-    unitPrice: i % kinds.length === 3 ? 73.55 : 20000 + i, areaSqm: 120, date: '2026-11-01'
+    source: 'houses', url: 'https://example.test/house/' + (100 + i),
+    unitPrice: i % kinds.length === 3 ? 40.25 + i : 20000 + i, areaSqm: 120 + i, date: '2026-11-01'
   }))
   Object.assign(evidence[0], { bedrooms: 4, floor: 8, ceilingHeightM: 3.2, comparisonAttributes: {
     propertyType: '住宅', totalFloors: 15, orientation: '南向', decoration: '精装', buildYear: 2010,
@@ -280,30 +306,30 @@ test('every frozen evidence record, model adjustment, reference and warning reac
   const appendix = data.sections.find(section => section.number === '附录')
   const pages = layout.buildPages(measureContext(), data)
   assert.ok(pages.filter(page => page.section === appendix.title).length > 2)
-  const rendered = pages.flatMap(page => page.commands.filter(c => c.type === 'text').map(c => c.text)).join('')
-  const renderedValues = pages.filter(page => page.section === appendix.title)
-    .flatMap(page => page.commands.filter(c => c.type === 'text' && c.size === 15 && c.x > layout.width / 4).map(c => c.text)).join('')
+  const rendered = paintedText(pages)
+  const rows = appendix.items.map(item => readable([item.group, item.label, item.value, item.note].join(' ')))
+  assert.deepEqual(data.valuationSnapshot.evidence, evidence)
+  assert.deepEqual(data.valuationSnapshot.modelEstimate, candidate)
   for (const item of evidence) {
-    const record = appendix.items.find(row => row.note && row.note.includes('源记录 ' + item.sourceRecordId))
-    assert.ok(record, item.sourceRecordId)
-    assert.ok(record.note.includes(item.id))
-    assert.ok(record.value.includes(item.unitPrice + (item.kind === 'rent' ? ' 元/㎡/月' : ' 元/㎡')))
-    assert.ok(rendered.includes(item.url), item.url)
+    const rate = item.unitPrice + (item.kind === 'rent' ? '元/㎡/月' : '元/㎡')
+    const matches = rows.filter(row => row.includes(item.areaSqm + '㎡') && row.includes(rate) && row.includes(item.date))
+    assert.equal(matches.length, 1, item.id)
+    assert.ok(readable(rendered).includes(rate), 'painted unit price for ' + item.id)
   }
-  for (const word of ['4 室', '8 层 / 共 15 层', '3.2 米', '物业管理完善', '户型合理', '无电梯', '无地下室', '有独立庭院']) {
-    assert.ok(appendix.items.find(row => row.note && row.note.includes('源记录 db_100')).value.includes(word))
+  const firstRecord = rows.find(row => row.includes('20000元/㎡') && row.includes('120㎡'))
+  for (const word of ['4室', '8层', '15层', '3.2米', '物业管理完善', '户型合理', '无电梯', '无地下室', '有独立庭院']) {
+    assert.ok(firstRecord.includes(word), word)
   }
   for (const a of candidate.adjustments) {
-    const entry = appendix.items.find(it => it.label === a.factor)
-    assert.equal(entry.value, a.description)
-    assert.equal(entry.note, '引用证据 ' + a.evidenceIds[0])
-    assert.ok(renderedValues.includes(a.description))
+    assert.ok(allText(data).includes(a.description), a.factor)
+    assert.ok(rendered.includes(a.description.slice(-3)), a.factor)
   }
-  const references = appendix.items.find(it => it.label === '估价结论引用证据')
-  assert.equal(references.value, candidate.evidenceIds.join('、'))
   for (const word of [candidate.summary, candidate.buyerAdvice, candidate.disposalAdvice, '装修资金需求',
-    '适用于普通住宅的修正细则。', 'guide_id', '2026版', 'https://example.test/guide', '物业记录需核验。',
-    '18881 元/㎡', '77 条挂牌样本', '19666 元/㎡', '小区成交汇总', '31 笔成交']) assert.ok(rendered.includes(word), word)
+    '适用于普通住宅的修正细则。', '物业记录需核验。', '18881元/㎡', '77', '19666元/㎡', '31']) {
+    assert.ok(readable(rendered).includes(readable(word)), word)
+  }
+  noInternalReferences(rendered)
+  assert.ok(!rendered.includes('guide_id'))
   assert.equal(rendered.split(candidate.buyerAdvice).length - 1, 1)
   assert.equal(rendered.split('部分样本缺少合同核验。').length - 1, 1)
 })
@@ -319,25 +345,30 @@ test('knowledge with missing provenance stays traceable without exposing backend
     warnings: ['KNOWLEDGE_SOURCE_MISSING:k_first', 'KNOWLEDGE_SOURCE_MISSING:k_second', '历史成交需核验', 'KNOWLEDGE_SOURCE_MISSING:k_old'],
     baseline: { warnings: ['KNOWLEDGE_SOURCE_MISSING:k_first', '历史成交需核验'] } })
   const data = exporter.collect({ data: withBudget(r) })
-  const rows = data.sections.find(s => s.number === '附录').items.filter(it => it.group === '数据质量与使用限制')
-  assert.equal(rows.length, 2)
-  assert.equal(rows[0].value, '历史成交需核验')
-  assert.match(rows[1].value, /3 项参考资料缺少原始出处/)
-  assert.equal(rows[1].note, '《评估依据》（k_first）、《市场说明》（k_second）、资料编号 k_old')
-  assert.doesNotMatch(allText(data), /KNOWLEDGE_SOURCE_MISSING/)
+  const text = paintedText(layout.buildPages(measureContext(), data))
+  assert.match(text, /历史成交需核验/)
+  assert.match(text, /来源|出处|原始资料|参考资料/)
+  assert.match(text, /核实|核验|确认/)
+  assert.deepEqual(data.valuationSnapshot.knowledgeUsed, r.knowledgeUsed)
+  assert.deepEqual(data.valuationSnapshot.warnings, r.warnings)
+  noInternalReferences(text)
 })
 
 test('first page explains the saved market price selection and never substitutes the alternate auction weights', () => {
   const baseline = { marketBase: 22777, marketBasis: '住宅市场加权', marketComponents: [
     { source: '小区均价', unitPrice: 24834, weight: .7 }, { source: '挂牌中位', unitPrice: 17978, weight: .3 }
   ], components: [{ kind: 'sale_deal', unitPrice: 13301, weight: .5 }, { kind: 'listing', unitPrice: 17079.1, weight: .5 }] }
-  const basis = b => exporter.collect({ data: withBudget(fixture({ baseline: b })) }).sections[0].items.find(x => x.label === '市场基价取值')
-  assert.equal(basis(baseline).value, '住宅市场加权')
-  assert.equal(basis(baseline).note, '小区均价 24834 元/㎡ × 70% + 挂牌中位 17978 元/㎡ × 30%')
+  const first = b => {
+    const doc = exporter.collect({ data: withBudget(fixture({ baseline: b })) })
+    return readable(paintedText(layout.buildPages(measureContext(), doc).filter(p => p.section === doc.sections[0].title)))
+  }
+  const selected = first(baseline)
+  for (const part of ['24834', '17978', '70%', '30%']) assert.ok(selected.includes(part), part)
+  assert.doesNotMatch(selected, /50%|17079/)
   const old = { marketBase: baseline.marketBase, components: baseline.components }
-  assert.match(basis(old).value, /未记录具体取值方法/)
-  assert.match(basis(old).note, /未记录完整/)
-  assert.doesNotMatch(basis({ ...baseline, marketComponents: [{ source: '小区均价', unitPrice: 24834 }] }).note, /%/)
+  for (const b of [old, { ...baseline, marketComponents: [{ source: '小区均价', unitPrice: 24834 }] }]) {
+    assert.doesNotMatch(first(b), /50%|70%|30%|17079/)
+  }
 })
 
 test('unconfirmed and changed budgets block PDF before canvas capture', async () => {
@@ -389,10 +420,65 @@ test('same-bedroom comparables and rent budget derive from their own evidence ca
     ]
   })
   const data = exporter.collect({ data: withBudget(r) })
-  assert.ok(data.sections[1].items.some(it => it.note && it.note.includes('older-three')))
-  assert.ok(!data.sections[1].items.some(it => it.note && it.note.includes('recent-two')))
+  const examples = readable(data.sections[1].items.map(it => [it.label, it.value, it.note].join(' ')).join(' '))
+  assert.ok(examples.includes('24500元/㎡'))
+  assert.ok(!examples.includes('50000元/㎡'))
+  assert.doesNotMatch(examples, /older-three|recent-two/)
   const third = data.sections[2].items.map(it => it.value).join('')
-  for (const v of ['20000 元/㎡', '高 6000 元/㎡（30%）', '比本套大 20 ㎡', '距估价数据时点 7 天', '1 条租赁挂牌', '整套报价月租约 4500 元', '年化毛租售比约 2.31%']) assert.ok(third.includes(v), v)
+  for (const v of ['20000 元/㎡', '高 6000 元/㎡（30%）', '比本套大 20 ㎡', '距估价数据时点 7 天', '1 条租赁挂牌', '整套报价月租约 4500 元', '未扣成本的年租金回报率约 2.31%']) assert.ok(third.includes(v), v)
+})
+
+test('older cloud reports retain their traceable snapshot but print a readable property and customer advice', () => {
+  const report = fixture({ isDemo: false, valuationId: 'v_91fe21abc098f', knowledgeUsed: [
+    { id: 'k_21391f', title: '合同核验要点', content: '签署前检查共有权人。', sourceUrl: 'https://example.test/k_21391f' }
+  ] })
+  report.target.id = 'h_77dd103'
+  report.evidence[0] = { ...report.evidence[0], id: 'ev_f132a4', source: 'houses', sourceRecordId: 'h_77dd103',
+    url: 'https://example.test/houses/h_77dd103' }
+  report.summary = '可比成交单价为25800元/㎡（引用证据 ev_f132a4）。'
+  report.buyerAdvice = '请核对采光。来源 houses.h_77dd103。来源 https://example.test/houses/h_77dd103'
+  report.disposalAdvice = '请确认交付日期。'
+  Object.assign(report.modelEstimate, {
+    summary: report.summary, buyerAdvice: report.buyerAdvice, disposalAdvice: report.disposalAdvice,
+    evidenceIds: ['ev_f132a4'], adjustments: [{ factor: '采光', description: '参考 ev_f132a4 与 houses.h_77dd103，此处需核对朝向。', evidenceIds: ['ev_f132a4'] }]
+  })
+  const data = exporter.collect({ data: withBudget(report) })
+  const pages = layout.buildPages(measureContext(), data)
+  const printed = paintedText(pages)
+  for (const phrase of ['请核对采光', '确认交付日期', '需核对朝向', '合同核验要点']) assert.ok(printed.includes(phrase), phrase)
+  noInternalReferences(printed)
+  assert.deepEqual(data.valuationSnapshot, report)
+  for (const [i, page] of pages.entries()) {
+    const footer = page.commands.filter(c => c.type === 'text' && c.y > layout.height * .93).map(c => c.text).join('')
+    assert.match(footer, /2026[年-]11[月-]17/)
+    assert.ok(footer.includes((i + 1) + ' / ' + pages.length))
+  }
+})
+
+test('a numeric internal version or record number never erases matching market dates and prices', () => {
+  const report = fixture({ knowledgeUsed: [{ id: 'k_e133d1', version: '2026', title: '年份说明' }] })
+  report.evidence[0].sourceRecordId = '25800'
+  const doc = exporter.collect({ data: withBudget(report) })
+  const appendix = doc.sections.find(section => section.number === '附录')
+  const text = readable(paintedText(layout.buildPages(measureContext(), doc).filter(page => page.section === appendix.title)))
+  assert.ok(text.includes('2026-11-10'), 'the market date includes its year')
+  assert.ok(text.includes('25800元/㎡'), 'the original transaction price and unit remain paired')
+})
+
+test('a conflicting historic model area bracket yields to the recorded comparable size and its limitation', () => {
+  const id = 'ev_34e3aaadd2fa76c5c3ff'
+  const report = fixture({ evidence: [
+    { id, kind: 'sale_deal', unitPrice: 13301, areaSqm: 172.93, bedrooms: 3, date: '2026-07-29' }
+  ], market: { roomComparison: { targetBedrooms: 3, matchedCount: 1, usedCount: 1, evidenceIds: [id] } } })
+  report.target.areaSqm = 96
+  report.modelEstimate.adjustments = [{ factor: '面积', description: '目标96㎡属90–143㎡档，系数99；可比成交172.93㎡同档，面积项比值约1，未调整。', evidenceIds: [id] }]
+  const data = exporter.collect({ data: withBudget(report) })
+  const pages = layout.buildPages(measureContext(), data)
+  const printed = readable(paintedText(pages))
+  assert.ok(printed.includes('96㎡') && printed.includes('172.93㎡'))
+  assert.match(printed, /76.93㎡/)
+  assert.doesNotMatch(printed, /同档|系数99|比值约1/)
+  assert.equal(data.valuationSnapshot.modelEstimate.adjustments[0].description, report.modelEstimate.adjustments[0].description)
 })
 
 test('wrapped report rows keep dates and ordinary closing punctuation with their text', () => {
@@ -400,6 +486,6 @@ test('wrapped report rows keep dates and ordinary closing punctuation with their
   const text = '核'.repeat(31) + '2026-07-29。'
   source.sections = [{ number: '03', title: '样本时点', items: [{ group: '成交日期', label: '明细', value: text }] }]
   const lines = layout.buildPages(measureContext(), source).flatMap(p => p.commands.filter(c => c.type === 'text').map(c => c.text))
-  assert.ok(lines.includes('2026-07-29。'))
+  assert.ok(lines.some(line => line.endsWith('2026-07-29。')))
   assert.ok(!lines.includes('。'))
 })

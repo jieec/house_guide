@@ -1,10 +1,11 @@
 // All figures and model opinions belong to this valuation. Page state may contain
 // a newer selection. Additional inputs require a matching budget or guide score.
-const { READY_STATUSES, FALLBACK_LABELS } = require('./valuation-result.js')
-const STATUS = { model_estimate: '模型估价已采用', needs_review: '模型候选待复核', rule_only: '公式参考结果', insufficient_data: '数据不足，无法估价' }
-const SOURCE = { model: '模型估价', rule: '公式基准参考' }
-const KIND = { sale_deal: '普通成交', auction_deal: '法拍成交', listing: '出售挂牌', rent: '租金样本', community_reference: '小区均价', filing_reference: '备案参考' }
-const MISSING = { areaSqm: '单套面积', floor: '所在楼层', totalFloors: '总楼层', rooms: '户型', orientation: '朝向', decoration: '装修', propertyType: '房屋性质', occupancy: '占用情况', deliveryStatus: '交付条件', saleDeals: '普通成交样本', marketPriceReference: '市场价格参考' }
+const { customerTextFor, mainComparison } = require('./valuation-customer-text.js')
+const { READY_STATUSES } = require('./valuation-result.js')
+const STATUS = { model_estimate: '已采用AI估价', needs_review: 'AI意见待复核', rule_only: '按房产资料测算', insufficient_data: '资料不足，暂无法估价' }
+const SOURCE = { model: 'AI估价', rule: '按估价规则测算' }
+const KIND = { sale_deal: '普通成交', auction_deal: '法拍成交', listing: '出售挂牌', rent: '出租挂牌', community_reference: '小区均价', filing_reference: '备案参考' }
+const MISSING = { areaSqm: '单套面积', floor: '所在楼层', totalFloors: '总楼层', rooms: '户型', orientation: '朝向', decoration: '装修', propertyType: '房屋性质', occupancy: '占用情况', deliveryStatus: '交付条件', saleDeals: '普通成交记录', marketPriceReference: '可参考的市场价格', buildYear: '建成年份', ceilingHeightM: '建筑层高', elevator: '电梯', managementGrade: '物业服务情况', bedrooms: '居室数', parking: '车位比', '装修情况': '装修', '装修状况': '装修' }
 const NA = '暂无数据'
 function number(value, unit = '') {
   return Number.isFinite(value) && value > 0 ? String(Math.round(value * 100) / 100) + unit : NA
@@ -88,64 +89,79 @@ function evidenceDetail(e) {
   for (const [key, label] of [['elevator', '电梯'], ['hasBasement', '地下室'], ['privateYard', '独立庭院']]) {
     if (typeof attrs[key] === 'boolean') features.push((attrs[key] ? '有' : '无') + label)
   }
-  const refs = [e.id ? '证据 ' + e.id : '', e.source ? '来源 ' + e.source : '', e.sourceRecordId ? '源记录 ' + e.sourceRecordId : '', e.url]
-  return row(KIND[e.kind] || e.kind || '其他市场参考', e.date || '日期未记录',
-    join([number(e.unitPrice, e.kind === 'rent' ? ' 元/㎡/月' : ' 元/㎡'), ...features]), { note: join(refs) })
+  return row(KIND[e.kind] || '其他市场参考', e.date || '日期待核实',
+    join([number(e.unitPrice, e.kind === 'rent' ? ' 元/㎡/月' : ' 元/㎡'), ...features]))
 }
 
 function valuationDetails(report) {
-  const detail = [], candidate = report.modelEstimate || {}
-  const modelGroup = report.status === 'needs_review' ? '模型修正明细（待复核）' : '模型修正明细'
-  // Some historical reports stored edited adopted opinions alongside the
-  // original candidate. Preserve both only when their text actually differs.
-  for (const [key, label] of [['summary', '原始估价判断'], ['buyerAdvice', '原始买方建议'], ['disposalAdvice', '原始处置建议']]) {
-    if (report.status === 'model_estimate' && candidate[key] && report[key] && candidate[key] !== report[key]) {
-      detail.push(row(modelGroup, label, candidate[key]))
-    }
-  }
+  const detail = [], evidence = report.evidence || []
+  const target = report.target || {}, candidate = report.modelEstimate || {}
+  const modelGroup = report.status === 'needs_review' ? '房屋条件分析（AI意见待复核）' : '房屋条件分析'
   for (const adjustment of candidate.adjustments || []) {
-    detail.push(row(modelGroup, adjustment.factor, adjustment.description, {
-      note: (adjustment.evidenceIds || []).length ? '引用证据 ' + adjustment.evidenceIds.join('、') : ''
-    }))
+    let explanation = adjustment.description
+    if (/面积/.test(adjustment.factor) && target.areaSqm > 0) {
+      const ids = new Set(adjustment.evidenceIds || [])
+      const sizes = evidence.filter(e => ids.has(e.id) && e.kind === 'sale_deal' && e.areaSqm > 0).map(e => e.areaSqm)
+      if (sizes.length) {
+        const lo = Math.min(...sizes), hi = Math.max(...sizes)
+        const diff = lo - target.areaSqm
+        const comparison = lo === hi
+          ? (diff === 0 ? '两者面积相同。' : '相差 ' + number(Math.abs(diff), ' ㎡') + '，还应核对面积更接近的成交。')
+          : '请优先比较面积接近、户型相似的成交。'
+        explanation = '本套 ' + number(target.areaSqm, ' ㎡') + '；本项参考的成交面积为 ' + interval(number(lo), number(hi)) + ' ㎡。' + comparison
+      }
+    }
+    detail.push(row(modelGroup, adjustment.factor, explanation))
   }
-  if ((candidate.evidenceIds || []).length) detail.push(row(modelGroup, '估价结论引用证据', candidate.evidenceIds.join('、')))
   const market = report.market || {}
-  const dealSources = { same_bedroom_sale_evidence: '同居室成交样本', community_deal_summary: '小区成交汇总', individual_sale_evidence: '逐笔成交样本' }
   const measures = [
-    ['recentDealAvg', '普通成交均价'], ['auctionDealAvg', '法拍成交均价'], ['listingAvg', '挂牌均价'],
-    ['listingP25', '挂牌价下四分位数'], ['listingMedian', '挂牌价中位数'], ['rentPerSqm', '单位月租'],
-    ['filingPrice', '备案价'], ['gongdiPrice', '工抵价']
+    ['recentDealAvg', '普通成交均价'], ['auctionDealAvg', '法拍成交均价'], ['listingAvg', '出售挂牌均价'],
+    ['listingP25', '挂牌价较低的四分之一分界'], ['listingMedian', '挂牌中间价'], ['rentPerSqm', '每平方米月租金'],
+    ['filingPrice', '备案参考价'], ['gongdiPrice', '工抵房参考价']
   ]
   for (const [key, label] of measures) {
     if (!(market[key] > 0)) continue
     let note = ''
-    if (key === 'recentDealAvg') note = join([dealSources[market.recentDealSource], market.dealCount > 0 ? market.dealCount + ' 笔成交' : ''])
-    if (['listingP25', 'listingMedian'].includes(key) && market.listingSampleCount > 0) note = market.listingSampleCount + ' 条挂牌样本'
-    detail.push(row('市场统计口径', label, number(market[key], key === 'rentPerSqm' ? ' 元/㎡/月' : ' 元/㎡'), { note }))
+    if (key === 'recentDealAvg') note = join([market.recentDealSource === 'same_bedroom_sale_evidence' ? '与本套居室数相同' : '', market.dealCount > 0 ? market.dealCount + ' 笔成交' : ''])
+    if (['listingP25', 'listingMedian'].includes(key) && market.listingSampleCount > 0) note = '按 ' + market.listingSampleCount + ' 条挂牌计算'
+    if (key === 'listingP25' && market.listingSampleCount === 1 && market[key] === market.listingMedian) continue
+    detail.push(row('小区价格统计', label, number(market[key], key === 'rentPerSqm' ? ' 元/㎡/月' : ' 元/㎡'), { note }))
   }
-  const evidence = report.evidence || []
   for (const kind of new Set(evidence.map(e => e.kind))) {
     for (const e of evidence.filter(e => e.kind === kind)) detail.push(evidenceDetail(e))
   }
-  for (const k of report.knowledgeUsed || []) {
-    const refs = join([k.id, k.version, k.source, k.sourceUrl])
-    if (refs || k.content || k.summary) detail.push(row('业务知识来源', k.title || '参考资料',
-      k.content || k.summary || refs, { note: k.content || k.summary ? refs : '' }))
-  }
   const warnings = new Set([...(report.warnings || []), ...((report.baseline || {}).warnings || [])])
-  const missingSources = []
+  const warningLabels = {
+    '模型证据已按类别和日期截取，不代表全部市场记录': '本报告仅覆盖列出的市场记录，小区可能还有其他成交或挂牌。',
+    '楼层/总层数缺失，楼层修正按中性': '缺少具体所在层或总层数，本次未按楼层加减价格。',
+    '车位比缺失，车位修正按中性': '每户可配的车位数尚未核实，本次未按车位加减价格。',
+    '同居室可比成交少于3笔，样本代表性有限': '相同居室数的成交少于 3 笔，难以判断本套实际能成交的价格。'
+  }
+  const unverifiedTitles = new Set()
+  let missingSource = false
   for (const warning of warnings) {
-    const match = /^KNOWLEDGE_SOURCE_MISSING:(.+)$/.exec(warning)
-    if (match) {
-      const id = match[1], item = (report.knowledgeUsed || []).find(k => k.id === id)
-      missingSources.push(item && item.title ? '《' + item.title + '》（' + id + '）' : '资料编号 ' + id)
-    } else detail.push(row('数据质量与使用限制', '核查提示', warning, { warning: true }))
+    if (String(warning).startsWith('KNOWLEDGE_SOURCE_MISSING:')) {
+      missingSource = true
+      const item = (report.knowledgeUsed || []).find(k => k.id === warning.slice('KNOWLEDGE_SOURCE_MISSING:'.length))
+      if (item && item.title) unverifiedTitles.add(item.title)
+    }
+    else if (!/^[A-Z][A-Z0-9_]+(?:[:：]|$)/.test(warning)) detail.push(row('使用这些资料时', '资料限制', warningLabels[warning] || warning))
   }
-  if (missingSources.length) {
-    detail.push(row('数据质量与使用限制', '参考资料出处待核',
-      '以下 ' + missingSources.length + ' 项参考资料缺少原始出处，引用前请核对发布方和原文。', { note: missingSources.join('、'), warning: true }))
+  for (const k of report.knowledgeUsed || []) {
+    if (k.title && (k.summary || k.content)) detail.push(row('相关资料', k.title, k.summary || k.content))
   }
+  if (missingSource) detail.push(row('使用这些资料时', '政策与税费', (unverifiedTitles.size ? Array.from(unverifiedTitles, t => '《' + t + '》').join('、') : '部分参考资料') + '的发布出处仍待核实。涉及限购、入学或纳税时，请在签约前向当地主管部门确认。'))
   return detail
+}
+
+function buyerRows(group, opinion) {
+  if (!opinion) return []
+  // AI may return one paragraph with labelled advice by purchase purpose.
+  const parts = String(opinion).split(/(?=(?:刚需自住|刚需|改善置换|改善|出租持有|出租|共同核验|共同核实|签约前核验)[:：])/)
+  return parts.filter(Boolean).map(part => {
+    const label = /^(刚需自住|刚需|改善置换|改善|出租持有|出租|共同核验|共同核实|签约前核验)[:：]/.exec(part)
+    return row(group, label ? label[1] : '买方建议', label ? part.slice(label[0].length) : part)
+  })
 }
 
 function collectValuation(d, finance) {
@@ -155,9 +171,11 @@ function collectValuation(d, finance) {
   const market = r.market || {}, baseline = r.baseline || {}, match = market.roomComparison || {}
   const candidate = r.modelEstimate || {}, review = r.status === 'needs_review', house = target.type === 'house'
   const status = STATUS[r.status], source = SOURCE[r.effectiveSource] || '暂无采用价格'
-  const fallback = r.fallbackReason ? (FALLBACK_LABELS[r.fallbackReason] || '未取得可采用的模型结果。') + '（' + r.fallbackReason + '）' : ''
-  const evidence = r.evidence || [], quality = r.dataQuality || {}, versions = r.versions || {}
-  const missing = [...new Set([...(r.missingFields || []), ...(candidate.missingFields || [])].map(k => MISSING[k] || String(k)))]
+  const clean = customerTextFor(r)
+  const fallback = r.status === 'rule_only' ? (r.fallbackReason === 'MODEL_TIMEOUT' ? 'AI估价超时，本次未取得分析结果，采用规则测算的参考价。' : '本次未取得可采用的AI估价，按房产资料测算参考价。') :
+    r.status === 'insufficient_data' ? '现有价格资料不足，暂无法给出可靠的估价。' : ''
+  const evidence = r.evidence || [], quality = r.dataQuality || {}
+  const missing = [...new Set([...(r.missingFields || []), ...(candidate.missingFields || [])].map(k => MISSING[k] || clean(k)).filter(k => k && /[^\x00-\x7f]/.test(k)))]
   const demo = Boolean(r.isDemo || d.demoMode)
   const updated = quality.asOfDate || (r.generatedAt || '').slice(0, 10)
   const reference = evidence.find(item => item.kind === 'community_reference')
@@ -169,11 +187,11 @@ function collectValuation(d, finance) {
   const asOfYear = Number(updated.slice(0, 4))
   const age = buildYear >= 1800 && asOfYear >= buildYear ? (asOfYear - buildYear) + ' 年' : NA
   const room = attr.rooms ? (/^\d+$/.test(String(attr.rooms)) ? attr.rooms + ' 室' : attr.rooms) : null
-  const overrideNames = Object.keys(target.overrides || {}).map(key => MISSING[key] || ({ buildYear: '建成年份', ceilingHeightM: '建筑层高', elevator: '电梯' }[key]) || key)
+  const overrideNames = Object.keys(target.overrides || {}).map(key => MISSING[key] || (/[^\x00-\x7f]/.test(key) ? clean(key) : '')).filter(Boolean)
   const sale = evidence.filter(e => e.kind === 'sale_deal')
   const salePrices = sale.map(e => e.unitPrice).filter(v => Number.isFinite(v) && v > 0)
   const rentPrices = evidence.filter(e => e.kind === 'rent').map(e => e.unitPrice).filter(v => Number.isFinite(v) && v > 0)
-  const saleSummary = salePrices.length ? salePrices.length + ' 条普通成交样本，单价 ' + number(Math.min(...salePrices)) + '–' + number(Math.max(...salePrices), ' 元/㎡') : '本次快照未收录普通成交明细，成交对照有限'
+  const saleSummary = salePrices.length ? salePrices.length + ' 条普通成交样本，单价 ' + number(Math.min(...salePrices)) + '–' + number(Math.max(...salePrices), ' 元/㎡') : '本次未取得可逐套比较的普通成交'
   const gap = r.effectiveUnitPrice > 0 && target.listingUnitPrice > 0 ? Math.round((target.listingUnitPrice / r.effectiveUnitPrice - 1) * 1000) / 10 : null
   const overview = [
     row('房屋与小区', '房屋属性', join([target.propertyType, room, attr.orientation, house && target.areaSqm ? number(target.areaSqm, ' ㎡') : '', attr.decoration])),
@@ -184,50 +202,57 @@ function collectValuation(d, finance) {
     overview.push(row('房屋与小区', '开发与规划', join([facts.developer, facts.plotRatio ? '容积率 ' + facts.plotRatio : '', facts.greeningRate ? '绿化率 ' + facts.greeningRate : ''])))
   }
   if (overrideNames.length) overview.push(row('房屋与小区', '人工补录项', overrideNames.join('、')))
-  overview.push(row('主要估价依据', '市场对照', saleSummary), row('主要估价依据', '价格采用依据', review ? '模型候选需人工复核，本次采用' + source + '。' : status + '。' + fallback))
-  if (r.status === 'model_estimate' && (r.summary || candidate.summary)) overview.push(row('主要估价依据', '估价判断', r.summary || candidate.summary))
+  const priceInsight = mainComparison(target, match, sale, house)
+  if (house && target.listingUnitPrice > 0) {
+    const listed = target.areaSqm > 0 ? '按本套面积折合 ' + (target.listingUnitPrice * target.areaSqm / 10000).toFixed(2) + ' 万元。' : ''
+    const difference = gap === null ? '' : gap === 0 ? '业主报价与报告参考单价相同。' :
+      '业主报价比报告参考单价' + (gap > 0 ? '高 ' : '低 ') + number(Math.abs(target.listingUnitPrice - r.effectiveUnitPrice), ' 元/㎡') + '（' + Math.abs(gap) + '%）。'
+    overview.unshift(row('价格对照', '业主报价', number(target.listingUnitPrice, ' 元/㎡') + '，' + listed + difference, { emphasis: true }))
+  }
   if (baseline.marketBasis || baseline.marketBase > 0) {
     const parts = baseline.marketComponents || []
-    const complete = parts.length && parts.every(c => c.source && Number.isFinite(c.unitPrice) && c.unitPrice > 0 &&
-      Number.isFinite(c.weight) && c.weight >= 0 && c.weight <= 1)
+    const complete = parts.length && parts.every(c => c.source && Number.isFinite(c.unitPrice) && c.unitPrice > 0 && Number.isFinite(c.weight) && c.weight >= 0 && c.weight <= 1)
     const terms = complete ? parts.map(c => c.source + ' ' + number(c.unitPrice, ' 元/㎡') + ' × ' + numberPercent(c.weight)).join(' + ') : ''
-    overview.push(row('主要估价依据', '市场基价取值', baseline.marketBasis || '本次快照未记录具体取值方法',
-      { note: terms || (baseline.marketBase > 0 ? '本次快照未记录完整的价格分项及权重。' : '') }))
+    overview.push(row('价格是怎么算的', '基础参考价', number(baseline.marketBase, ' 元/㎡'),
+      { note: terms || (baseline.marketBase > 0 ? '这次估价未记录各项价格所占的比重。' : '') }))
+    if (baseline.feature && baseline.feature.adjustmentPct) {
+      const cap = baseline.cappedByFiling ? '，按备案参考价封顶至 ' + number(r.baselineUnitPrice, ' 元/㎡') : ''
+      overview.push(row('价格是怎么算的', '房屋条件调整', '按已核实的房产条件调整 ' + baseline.feature.adjustmentPct + cap + '，测算单价为 ' + number(r.baselineUnitPrice, ' 元/㎡') + '。'))
+    }
+  } else overview.push(row('价格是怎么算的', '小区实际成交', saleSummary))
+  if (fallback) overview.push(row('价格是怎么算的', '估价说明', fallback))
+
+  const chart = [['baseline', '规则测算价', r.baselineUnitPrice], ['model', 'AI估价' + (review ? '（待复核）' : ''), r.modelUnitPrice], ['effective', '报告参考价', r.effectiveUnitPrice]].map(([key, label, raw]) => ({ key, label, amount: raw > 0 ? raw : null, value: number(raw) }))
+  const prices = [row('价格对照', '报告参考价', number(r.effectiveUnitPrice, ' 元/㎡'), { emphasis: true,
+    note: house && r.totalPriceYuan > 0 ? '整套 ' + number(r.totalPriceYuan, ' 元') : '' })]
+  if (r.baselineUnitPrice > 0 && r.effectiveSource !== 'rule') prices.push(row('价格对照', '规则测算价', number(r.baselineUnitPrice, ' 元/㎡')))
+  if (r.modelUnitPrice > 0 && r.effectiveSource !== 'model') {
+    const aiTotal = house && candidate.totalPriceYuan > 0 && candidate.totalPriceYuan !== r.totalPriceYuan ? '整套 ' + number(candidate.totalPriceYuan, ' 元') : ''
+    prices.push(row('价格对照', review ? 'AI估价（待复核）' : 'AI参考价', r.modelUnitPrice === r.effectiveUnitPrice ? '与报告参考单价相同' : number(r.modelUnitPrice, ' 元/㎡'), { note: aiTotal }))
   }
-  if (baseline.marketBase > 0 && baseline.feature && baseline.feature.adjustmentPct) {
-    const cap = baseline.cappedByFiling ? '，按备案参考价封顶至 ' + number(r.baselineUnitPrice, ' 元/㎡') : ''
-    overview.push(row('主要估价依据', '公式修正过程', '市场基价 ' + number(baseline.marketBase, ' 元/㎡') + '，特征修正 ' + baseline.feature.adjustmentPct + cap + '。'))
-  }
-  if (baseline.factors && baseline.factors.length) {
-    for (const f of baseline.factors) overview.push(row('影响价格的房产因素', f.label, join([f.value, f.effect, f.detail])))
-  } else {
-    if (baseline.marketValue > 0) overview.push(row('主要估价依据', '市场比较结果', number(baseline.marketValue, ' 元/㎡')))
-    if (baseline.incomeValue > 0) overview.push(row('主要估价依据', '租金收益参考', number(baseline.incomeValue, ' 元/㎡') + (Number.isFinite(baseline.incomeWeight) ? '，本版规则权重 ' + numberPercent(baseline.incomeWeight) : '')))
-    overview.push(row('资料完整性', '待核实事项', missing.join('、') || '本次评估未列出待核实字段'))
-  }
-  const chart = [['baseline', '公式基准价', r.baselineUnitPrice], ['model', '模型候选价' + (review ? '（待复核）' : ''), r.modelUnitPrice], ['effective', '当前采用价', r.effectiveUnitPrice]].map(([key, label, raw]) => ({ key, label, amount: raw > 0 ? raw : null, value: number(raw) }))
-  const prices = chart.map(it => row('价格明细', it.label, number(it.amount, ' 元/㎡')))
-  prices.push(row('价格明细', '采用总价', house ? number(r.totalPriceYuan, ' 元') : '小区参考，不计算总价'))
-  if (house && review && candidate.totalPriceYuan > 0) prices.push(row('价格明细', '候选总价（待复核）', number(candidate.totalPriceYuan, ' 元'), { warning: true, note: '候选结果尚未采纳' }))
-  if (r.priceRange) prices.push(row('价格明细', '采用参考区间', span(r.priceRange)))
-  if (review && candidate.priceRange) prices.push(row('价格明细', '候选参考区间（待复核）', span(candidate.priceRange), { warning: true }))
-  if (r.reviewReasons && r.reviewReasons.length) prices.push(row('价格明细', '复核原因', r.reviewReasons.join('；'), { warning: true }))
-  if (fallback) prices.push(row('价格明细', '回退原因', fallback, { warning: true }))
-  const counts = ['sale_deal', 'auction_deal', 'listing', 'rent'].map(k => KIND[k] + ' ' + evidence.filter(it => it.kind === k).length + ' 条')
-  prices.push(row('市场样本与可比性', '快照样本', counts.join(' / ')))
-  if (match.targetBedrooms) prices.push(row('市场样本与可比性', '同户型对照', match.targetBedrooms + ' 室，匹配 ' + match.matchedCount + ' 条；' + (match.matchedCount ? '本次使用 ' + match.usedCount + ' 条普通成交' : '采用可用的小区市场参考')))
+  if (r.priceRange) prices.push(row('价格对照', '报告参考区间', span(r.priceRange)))
+  if (review && candidate.priceRange) prices.push(row('价格对照', 'AI参考区间（待复核）', span(candidate.priceRange)))
+  const reasons = [...new Set((r.reviewReasons || []).map(clean).filter(Boolean))]
+  if (reasons.length) prices.push(row('价格对照', '如何理解AI估价', reasons.join(' ')))
+  const counts = ['sale_deal', 'auction_deal', 'listing', 'rent'].map(k => [KIND[k], evidence.filter(it => it.kind === k).length]).filter(([, n]) => n > 0).map(([kind, n]) => kind + ' ' + n + ' 条')
+  if (counts.length) prices.push(row('可比较的市场记录', '小区成交与挂牌', counts.join(' / ')))
+  if (match.targetBedrooms) prices.push(row('可比较的市场记录', '相同居室数', '本套 ' + match.targetBedrooms + ' 室，' + (match.usedCount > 0 ? '选用 ' + match.usedCount + ' 笔同居室成交作比较。' : '暂用小区整体资料作参考。')))
   const latest = sale.map(e => e.date).filter(v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)).sort().pop()
   if (latest && updated) {
     const days = (Date.parse(updated.slice(0, 10)) - Date.parse(latest)) / 86400000
-    if (Number.isInteger(days) && days >= 0) prices.push(row('市场样本与可比性', '成交时效', '最近一笔普通成交为 ' + latest + '，距数据时点 ' + days + ' 天。'))
+    if (Number.isInteger(days) && days >= 0) prices.push(row('可比较的市场记录', '最近一笔成交', latest + '，距本次估价数据日期 ' + days + ' 天。'))
   }
   const picks = sampleSelection(evidence, match)
   for (const e of picks) {
-    const group = '代表性市场记录（' + picks.length + ' 条）'
-    const subject = join([e.date || '日期未记录', e.areaSqm ? number(e.areaSqm, ' ㎡') : '', e.bedrooms ? e.bedrooms + ' 室' : '', e.floor, number(e.unitPrice, e.kind === 'rent' ? ' 元/㎡/月' : ' 元/㎡')])
-    prices.push(row(group, KIND[e.kind], subject, { note: join([e.id, e.source || '来源未记录']) }))
+    const subject = join([e.date || '日期待核实', e.areaSqm ? number(e.areaSqm, ' ㎡') : '', e.bedrooms ? e.bedrooms + ' 室' : '', e.floor, number(e.unitPrice, e.kind === 'rent' ? ' 元/㎡/月' : ' 元/㎡')])
+    prices.push(row('选取的比较实例', KIND[e.kind], subject))
   }
-  if (!picks.length) prices.push(row('市场样本与可比性', '可比明细', '本次快照没有可列示的市场记录'))
+  if (!picks.length) prices.push(row('可比较的市场记录', '逐套价格', '本次未取得有金额的逐套成交或挂牌记录。'))
+  for (const f of baseline.factors || []) {
+    const effect = { '中性': '本次价格不作调整', '同居室选样': '优先比较相同居室数的房源', '未单独调价': '未单独调整价格', '可比选样': '用于选择可比较房屋', '计入位置分': '已计入地段条件' }
+    prices.push(row('哪些条件影响价格', f.label, join([f.value, effect[f.effect] || f.effect, f.detail])))
+  }
+  if (baseline.incomeValue > 0) prices.push(row('其他估价参考', '按租金测算的单价', number(baseline.incomeValue, ' 元/㎡'), {note: baseline.incomeWeight === 0 ? '仅用于了解租金水平，本次房价未计入这项结果。' : ''}))
   const advice = [
     row('购置用途分析', '刚需自住', join([house ? join([room, target.areaSqm ? number(target.areaSqm, ' ㎡') : '', attr.orientation]) : '本次为小区参考估价', market.schoolDistance != null ? '学校距离约 ' + market.schoolDistance + ' 米' : '学校距离待核实']) + '。现场核对房间采光与通勤时长，有入学需求时另查当年招生范围及资格。'),
     row('购置用途分析', '改善置换', join([floor !== NA ? '所在楼层 ' + floor : '所在楼层待核实', parking ? '车位比 ' + parking : '车位比待核实']) + '。看房时核对电梯等候时间、停车权属与费用，并把两套房的交付日期列入资金安排。'),
@@ -245,14 +270,17 @@ function collectValuation(d, finance) {
       advice.push(row('小区用途评分', label, join([score.totalScore + ' 分', score.level]), { note: parts.join(' / ') }))
     }
   }
-  if (gap !== null) advice.push(row('报价与交易判断', '挂牌与采用价', '目标挂牌 ' + number(target.listingUnitPrice, ' 元/㎡') + '，' + (gap === 0 ? '与采用单价一致' : '比采用单价' + (gap > 0 ? '高 ' : '低 ') + Math.abs(gap) + '%') + '。'))
   if (r.status === 'model_estimate' || review && r.modelEstimate) {
-    const group = review ? '模型候选意见（待复核）' : '模型意见'
-    if (review) advice.push(row(group, '意见状态', '以下候选意见未作为已采用结论。', { warning: true }))
-    if (review && (candidate.summary || r.summary)) advice.push(row(group, '候选估价判断', candidate.summary || r.summary))
-    if (r.buyerAdvice || candidate.buyerAdvice) advice.push(row(group, '买方建议', r.buyerAdvice || candidate.buyerAdvice))
-    if (r.disposalAdvice || candidate.disposalAdvice) advice.push(row(group, '处置建议', r.disposalAdvice || candidate.disposalAdvice))
-  } else advice.push(row('交易判断', '意见状态', r.status === 'rule_only' ? '模型意见未采用，当前仅提供公式参考结果。' : '关键资料不足，暂无法给出价格与处置意见。'))
+    const group = review ? 'AI购房分析（待复核）' : 'AI购房分析'
+    if (candidate.summary || r.summary) prices.push(row(review ? 'AI价格分析（待复核）' : 'AI价格分析', '价格判断', r.summary || candidate.summary))
+    const purposeLabels = { '刚需': '刚需自住', '刚需自住': '刚需自住', '改善': '改善置换', '改善置换': '改善置换', '出租': '出租持有', '出租持有': '出租持有' }
+    for (const opinion of buyerRows(group, r.buyerAdvice || candidate.buyerAdvice)) {
+      const purpose = advice.find(it => it.label === purposeLabels[opinion.label])
+      if (purpose) purpose.note = (review ? 'AI补充意见（待复核）：' : 'AI补充意见：') + opinion.value
+      else advice.push(opinion)
+    }
+    if (r.disposalAdvice || candidate.disposalAdvice) advice.push(row(group, '卖方与处置建议', (r.disposalAdvice || candidate.disposalAdvice).replace(/^卖方或银行处置[：:]/, '')))
+  }
   if (missing.length) advice.push(row('签约前核验', '资料缺项', missing.join('、')))
   if (house && (attr.occupancy || attr.deliveryStatus || missing.includes('装修'))) {
     const verify = [missing.includes('装修') ? '装修资料缺失，现场逐项核对保养、设备与预计翻新支出' : '', attr.occupancy ? '已记载占用状态为' + attr.occupancy : '', attr.deliveryStatus ? '已记载交付条件为' + attr.deliveryStatus : ''].filter(Boolean)
@@ -264,24 +292,33 @@ function collectValuation(d, finance) {
       for (const it of finance[key]) budget.push(row(group, it.label, it.value))
     } else budget.push(row(group, '预算状态', '待完成本次评估的预算确认'))
   }
-  budget.push(row('数据出处与口径', '预算假设', '按本次确认的预算总价、贷款条件和三项预算有效税率试算。有效税率为使用者输入值，税费合计仅覆盖本页三项。'), row('数据出处与口径', '数据时点', updated || '未记录'), row('数据出处与口径', '估价版本', join([versions.rule ? '基准规则：' + versions.rule : '', versions.prompt, r.modelEstimate ? (demo ? '模拟结果 ' : '模型候选 ') + join([versions.provider, versions.model]) : '本次无模型候选结果'])),
-    row('数据出处与口径', '参考依据', (r.knowledgeUsed || []).map(k => k.title || k.id).filter(Boolean).join('、') || '本次未附知识参考'),
-    row('数据出处与口径', '使用范围', '估价对应本次数据时点及房屋状态。预算按本次确认的条件试算，实际贷款以银行审批为准，税款以申报核定为准。'))
+  budget.push(row('如何使用这份预算', '测算条件', '月供按本次确认的预算总价、贷款方式、期限和利率计算。税费合计包括契税、增值税及附加、个人所得税。'),
+    row('如何使用这份预算', '价格资料日期', updated || '未记录'),
+    row('如何使用这份预算', '签约前确认', '贷款以银行审批为准，实际税费以申报核定为准。合同中请写清税费承担方和交付条件。'))
   const detail = valuationDetails(r)
+  const sections = [
+    { number: '01', title: '估价结论与房产概况', items: overview },
+    { number: '02', title: '估价结果', heading: '价格分析与可比房源', items: prices },
+    { number: '03', title: '购置建议与核验事项', items: advice },
+    { number: '04', title: '贷款测算与交易税费', items: budget },
+    ...(detail.length ? [{ number: '附录', title: '市场参考明细', items: detail }] : [])
+  ]
+  // Only this customer-facing projection is cleaned. The archived valuation,
+  // including every original ID and AI response, stays available for review.
+  if (priceInsight) priceInsight.value = clean(priceInsight.value)
+  for (const section of sections) {
+    section.items = section.items.map(item => ({ ...item, group: clean(item.group), label: clean(item.label), value: clean(item.value), note: clean(item.note) }))
+      .filter(item => (item.value && item.value !== NA) || item.note || item.emphasis)
+  }
+  const title = clean(target.name) || (house ? '单套房产' : '小区参考')
   return {
     valuationId: r.valuationId || '', isDemo: demo, demoLabel: demo ? '演示数据 · 仅用于功能验证' : '',
     valuationSnapshot: r, reportKind: house ? '单套房估价报告' : '小区参考估价报告',
-    title: target.name || (house ? '单套房产' : '小区参考'), subtitle: join([...new Set([target.city, target.district, target.name, facts.address || (facts.areaLocation ? '片区 ' + facts.areaLocation : '')])]),
-    updatedAt: updated || '未记录', generatedAt: time(r.generatedAt), chart, missing,
+    title, subtitle: clean(join([...new Set([target.city, target.district, title, facts.address || (facts.areaLocation ? '片区 ' + facts.areaLocation : '')])])),
+    updatedAt: clean(updated) || '未记录', generatedAt: time(r.generatedAt), chart, missing, priceInsight,
     valuationSummary: { status, source, unitPrice: number(r.effectiveUnitPrice), totalPrice: house ? number(r.totalPriceYuan, ' 元') : '小区参考，不计算总价' },
-    keyFacts: [[avgLabel, number(avg, ' 元/㎡')], ['所在楼层', floor], ['车位比', display(parking)], ['房龄', age]],
-    sections: [
-      { number: '01', title: '估价结论与房产概况', items: overview },
-      { number: '02', title: '估价结果', heading: '价值分析与市场证据', items: prices },
-      { number: '03', title: '购置建议与核验事项', items: advice },
-      { number: '04', title: '贷款测算与交易税费', items: budget },
-      ...(detail.length ? [{ number: '附录', title: '估价依据与核查明细', items: detail }] : [])
-    ]
+    keyFacts: [[avgLabel, number(avg, ' 元/㎡')], ['所在楼层', clean(floor) || NA], ['车位比', clean(parking) || NA], ['房龄', age]],
+    sections: sections.filter(section => section.number !== '附录' || section.items.length)
   }
 }
 function numberPercent(v) { return Math.round(v * 10000) / 100 + '%' }

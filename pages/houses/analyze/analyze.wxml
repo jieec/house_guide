@@ -46,10 +46,10 @@
   <block wx:else>
     <view class="valuation-actions">
       <view class="valuation-actions-title">单套房估价</view>
-      <view class="valuation-actions-copy">基准价、模型候选价和采用价分别展示，待复核结果保留公式参考价。</view>
+      <view class="valuation-actions-copy">查看本套房的参考总价、挂牌报价，以及同小区有哪些成交可以对照。</view>
       <button class="valuation-button" bindtap="runValuation" loading="{{valuationLoading}}" disabled="{{valuationLoading || exportingReport}}">{{valuationLoading ? '正在生成估价…' : (valuationReport ? '重新生成估价' : '生成估价报告')}}</button>
     </view>
-    <valuation-panel report="{{valuationReport}}" loading="{{valuationLoading}}" error="{{valuationError}}" bind:retry="runValuation" />
+    <valuation-panel id="valuation-result" report="{{valuationReport}}" loading="{{valuationLoading}}" error="{{valuationError}}" bind:retry="runValuation" />
     <view class="card animated" style="animation-delay: 0.15s">
       <view class="card-title">分析参数</view>
       <view class="card-sub">补录的面积、居室数和建筑层高随估价请求提交。修改后请重新生成报告。</view>

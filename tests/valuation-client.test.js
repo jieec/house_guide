@@ -82,3 +82,32 @@ test('live calls submit only the new action and unwrap the validated report', as
   assert.deepEqual(response, report)
   delete global.wx
 })
+
+
+test('report preview shows asking and estimated prices separately, with customer-readable market records', () => {
+  const report = {
+    valuationId: 'v_71ab9983', status: 'needs_review', effectiveSource: 'rule',
+    target: { type: 'house', areaSqm: 96, listingUnitPrice: 17708 },
+    effectiveUnitPrice: 22840, baselineUnitPrice: 22840, modelUnitPrice: 22840, totalPriceYuan: 2192640,
+    evidence: [
+      { id: 'ev_83ffa', source: 'houses', sourceRecordId: 'h_77af7d', kind: 'sale_deal', date: '2026-07-29', areaSqm: 172.93, bedrooms: 3, unitPrice: 13301 },
+      { id: 'ev_r1', kind: 'rent', unitPrice: 45.61 }, { id: 'ev_r2', kind: 'rent' }, { id: 'ev_r3', kind: 'rent' }
+    ],
+    modelEstimate: { summary: '请核对成交面积。（引用证据 ev_83ffa，来源 houses，源记录 h_77af7d）' }
+  }
+  const view = toValuationView(report)
+  assert.equal(view.totalPrice, '219.26')
+  assert.equal(view.quotedTotal, '170.00')
+  assert.equal(view.quotedPrice, '17,708')
+  assert.equal(view.showComparison, false)
+  assert.equal(view.previewRecords.length, 3)
+  assert.equal(view.evidence.length, 4)
+  assert.equal(view.evidence[0].description, '2026-07-29 · 172.93 ㎡ · 3 室')
+  assert.equal(view.evidence[1].priceLabel, '45.61')
+  assert.match(view.summary, /请核对成交面积/)
+  assert.doesNotMatch(view.summary, /ev_83ffa|houses|h_77af7d/)
+  assert.equal(report.evidence[0].sourceRecordId, 'h_77af7d')
+  const distinct = toValuationView({ ...report, modelUnitPrice: 17978 })
+  assert.equal(distinct.showComparison, true)
+  assert.equal(distinct.candidatePrice, '17,978')
+})

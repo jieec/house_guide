@@ -8,17 +8,18 @@
     <view wx:if="{{view.isDemo}}" class="valuation-demo">{{view.demoLabel}}</view>
     <view class="valuation-heading"><text>{{view.title}}</text><text class="valuation-status">{{view.statusLabel}}</text></view>
     <view class="valuation-primary">
-      <view class="valuation-label">当前采用单价 · 元/㎡</view><view class="valuation-number">{{view.effectivePrice}}</view>
-      <view class="valuation-copy">{{view.sourceLabel}} · {{view.areaLabel}}</view>
-      <view class="valuation-total" wx:if="{{view.hasTotal}}">评估总价 <text class="valuation-total-number">{{view.totalPrice}}</text> 万元</view>
+      <view class="valuation-label">{{view.hasTotal ? '房屋参考总价' : '参考单价'}}</view>
+      <view class="valuation-number">{{view.hasTotal ? view.totalPrice : view.effectivePrice}}<text class="valuation-unit">{{view.hasTotal ? ' 万元' : ' 元/㎡'}}</text></view>
+      <view class="valuation-copy"><text wx:if="{{view.hasTotal}}">{{view.effectivePrice}} 元/㎡ · </text>{{view.areaLabel}} · {{view.sourceLabel}}</view>
+      <view wx:if="{{view.quotedPrice}}" class="valuation-asking">本套挂牌 <text wx:if="{{view.quotedTotal}}">约 {{view.quotedTotal}} 万元 · </text>{{view.quotedPrice}} 元/㎡</view>
     </view>
-    <view class="valuation-prices">
-      <view><view class="valuation-label">公式基准价 · 元/㎡</view><view class="valuation-secondary">{{view.baselinePrice}}</view></view>
-      <view wx:if="{{view.hasCandidate}}"><view class="valuation-label">模型候选价 · 元/㎡</view><view class="valuation-secondary">{{view.candidatePrice}}</view></view>
+    <view wx:if="{{view.priceInsight}}" class="valuation-insight">{{view.priceInsight}}</view>
+    <view class="valuation-prices" wx:if="{{view.showComparison}}">
+      <view><view class="valuation-label">规则测算 · 元/㎡</view><view class="valuation-secondary">{{view.baselinePrice}}</view></view>
+      <view><view class="valuation-label">AI 估价{{view.status === 'needs_review' ? '（待复核）' : ''}} · 元/㎡</view><view class="valuation-secondary">{{view.candidatePrice}}</view></view>
     </view>
-    <view class="valuation-copy" wx:if="{{view.hasAuction}}">法拍参考价 {{view.auctionPrice}} 元/㎡ · 特征修正 {{view.featureAdjustment || '—'}}</view>
-    <view class="valuation-copy" wx:if="{{view.rangeLabel}}">参考区间 {{view.rangeLabel}}（非统计置信区间）</view>
-    <view class="valuation-copy valuation-review" wx:if="{{view.candidateRangeLabel}}">待复核候选区间 {{view.candidateRangeLabel}}</view>
+    <view class="valuation-copy" wx:if="{{view.rangeLabel}}">参考价格区间 {{view.rangeLabel}}</view>
+    <view class="valuation-copy valuation-review" wx:if="{{view.candidateRangeLabel}}">AI 参考区间（待复核） {{view.candidateRangeLabel}}</view>
     <view class="valuation-review" wx:for="{{view.reviewReasons}}" wx:key="*this">{{item}}</view>
     <view class="valuation-review" wx:if="{{view.fallbackLabel}}">{{view.fallbackLabel}}</view>
     <view class="valuation-subheading" wx:if="{{view.summary || view.buyerAdvice || view.disposalAdvice}}">{{view.adviceLabel}}</view>
@@ -30,12 +31,14 @@
       <view>{{item.label}} · {{item.value || '暂无数据'}}</view>
       <view class="valuation-copy">{{item.effect}}　{{item.detail}}</view>
     </view>
-    <view class="valuation-subheading" wx:if="{{view.evidence.length}}">价格依据</view>
-    <view class="valuation-evidence" wx:for="{{view.evidence}}" wx:key="id">
-      <view>{{item.kindLabel}} · {{item.priceLabel}} {{item.unitLabel}}</view><view class="valuation-copy">{{item.dateLabel}} · {{item.sourceLabel}}</view>
+    <view class="valuation-copy" wx:if="{{view.hasAuction}}">法拍参考单价 {{view.auctionPrice}} 元/㎡，仅适用于拍卖场景。</view>
+    <view class="valuation-subheading" wx:if="{{view.evidence.length}}">小区市场记录（{{view.evidence.length}} 条）</view>
+    <view class="valuation-evidence" wx:for="{{recordsExpanded ? view.evidence : view.previewRecords}}" wx:key="id">
+      <view>{{item.kindLabel}} · {{item.priceLabel}} {{item.unitLabel}}</view><view class="valuation-copy" wx:if="{{item.description}}">{{item.description}}</view>
     </view>
+    <button wx:if="{{view.evidence.length > view.previewRecords.length}}" class="valuation-retry" bindtap="toggleRecords">{{recordsExpanded ? '收起明细' : '查看全部市场记录'}}</button>
     <view wx:if="{{view.missingFields.length}}"><view class="valuation-subheading">待补充信息</view><view class="valuation-copy" wx:for="{{view.missingFields}}" wx:key="*this">{{item}}</view></view>
-    <view class="valuation-meta">报告编号 {{view.valuationId}}</view><view class="valuation-meta">{{view.generatedAt}}</view>
+    <view wx:if="{{view.generatedAt}}" class="valuation-meta">估价时间 {{view.generatedAt}}</view>
   </block>
   <view wx:else class="valuation-state">生成估价后，可查看价格依据和处置建议。</view>
 </view>

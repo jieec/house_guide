@@ -6,7 +6,9 @@
 .valuation-label { color: #6c6a8e; font-size: 23rpx; margin-top: 12rpx; }
 .valuation-number { color: #372c57; font-size: 64rpx; line-height: 1.3; font-weight: 600; margin: 6rpx 0; }
 .valuation-secondary { font-size: 34rpx; color: #52467b; }
-.valuation-total { margin-top: 14rpx; font-size: 25rpx; }.valuation-total-number { font-size: 38rpx; color: #372c57; margin: 0 8rpx; }
+.valuation-unit { font-size: 28rpx; }
+.valuation-insight { border-left: 5rpx solid #78658f; padding: 14rpx 20rpx; background: #f5f2f9; color: #44394e; font-size: 26rpx; }
+.valuation-asking { color: #51466d; font-size: 27rpx; margin-top: 12rpx; }
 .valuation-prices { display: flex; flex-wrap: wrap; gap: 30rpx; padding: 16rpx 0; border-top: 1rpx solid #efecfa; }
 .valuation-copy { color: #5f5c82; font-size: 25rpx; white-space: pre-wrap; overflow-wrap: break-word; margin: 10rpx 0; }
 .valuation-subheading { margin: 26rpx 0 12rpx; font-weight: 600; font-size: 28rpx; }
