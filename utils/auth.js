@@ -48,6 +48,12 @@ function call(action, data) {
     }
     if (result.user) setUser(result.user)
     return result.user ? normalizeUser(result.user) : null
+  }).catch(error => {
+    const raw = error && (error.errMsg || error.message) || ''
+    const message = /function.*not.*found|not found|未找到/i.test(raw)
+      ? '登录云函数未部署，请先部署 cloudfunctions/login'
+      : (raw || '登录服务不可用，请确认 login 云函数已部署')
+    throw Object.assign(new Error(message), { code: error && error.code || 'LOGIN_FAILED', cause: error })
   })
 }
 

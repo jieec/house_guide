@@ -80,6 +80,7 @@ Page({
         wx.reLaunch({ url: '/pages/index/index' })
       })
       .catch(error => {
+        console.error('[register] phone login failed:', error)
         this.setData({
           authLoading: false,
           authError: error && error.message ? error.message : '登录失败，请重试'
