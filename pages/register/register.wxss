@@ -181,3 +181,41 @@
   color: #A09AB3;
   font-size: 21rpx;
 }
+
+.register-mock {
+  margin-top: 28rpx;
+  padding-top: 24rpx;
+  border-top: 1rpx dashed #D8D3EC;
+}
+
+.register-mock-line {
+  margin-bottom: 14rpx;
+  text-align: center;
+  color: #9A95AE;
+  font-size: 20rpx;
+  letter-spacing: 2rpx;
+}
+
+.register-mock-btn {
+  width: 100%;
+  height: 74rpx;
+  line-height: 74rpx;
+  padding: 0;
+  border: 1rpx solid #D8D3EC;
+  border-radius: 18rpx;
+  background: #F4F2FC;
+  color: #52467B;
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.register-mock-btn::after {
+  border: none;
+}
+
+.register-mock-tip {
+  margin-top: 12rpx;
+  text-align: center;
+  color: #A09AB3;
+  font-size: 20rpx;
+}

@@ -6,12 +6,24 @@ function parseRating(value) {
   return Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : 0
 }
 
+function mockLoginAllowed() {
+  try {
+    if (typeof wx === 'undefined' || typeof wx.getAccountInfoSync !== 'function') return false
+    const info = wx.getAccountInfoSync()
+    const envVersion = info && info.miniProgram && info.miniProgram.envVersion
+    return !!envVersion && envVersion !== 'release'
+  } catch (_) {
+    return false
+  }
+}
+
 function normalizeUser(value) {
   if (!value || typeof value !== 'object') return null
   return {
     id: String(value.id || ''),
     phoneMasked: String(value.phoneMasked || ''),
     phoneBound: value.phoneBound === true,
+    mock: value.mock === true,
     rating: parseRating(value.rating),
     ratingUpdatedAt: value.ratingUpdatedAt || '',
     createdAt: value.createdAt || '',
@@ -21,7 +33,12 @@ function normalizeUser(value) {
 
 function getUser() {
   try {
-    return normalizeUser(wx.getStorageSync(USER_KEY))
+    const user = normalizeUser(wx.getStorageSync(USER_KEY))
+    if (user && user.mock && !mockLoginAllowed()) {
+      clearUser()
+      return null
+    }
+    return user
   } catch (_) {
     return null
   }
@@ -39,6 +56,20 @@ function setUser(value) {
 
 function clearUser() {
   try { wx.removeStorageSync(USER_KEY) } catch (_) {}
+}
+
+function mockLogin() {
+  if (!mockLoginAllowed()) return null
+  const now = new Date().toISOString()
+  return setUser({
+    id: 'mock-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+    phoneMasked: '139****0000',
+    phoneBound: true,
+    mock: true,
+    rating: 0,
+    createdAt: now,
+    updatedAt: now
+  })
 }
 
 function call(action, data) {
@@ -72,10 +103,17 @@ function bindPhone(code) {
 }
 
 function me() {
+  const current = getUser()
+  if (current && current.mock) return Promise.resolve(current)
   return call('me')
 }
 
 function deleteAccount() {
+  const current = getUser()
+  if (current && current.mock) {
+    clearUser()
+    return Promise.resolve(null)
+  }
   return call('deleteAccount')
 }
 
@@ -83,6 +121,15 @@ function rate(value) {
   const rating = Number(value)
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
     return Promise.reject(Object.assign(new Error('请选择1到5星'), { code: 'INVALID_RATING' }))
+  }
+  const current = getUser()
+  if (current && current.mock) {
+    const now = new Date().toISOString()
+    return Promise.resolve(setUser(Object.assign({}, current, {
+      rating,
+      ratingUpdatedAt: now,
+      updatedAt: now
+    })))
   }
   return call('rate', { rating })
 }
@@ -92,6 +139,8 @@ module.exports = {
   getUser,
   setUser,
   clearUser,
+  mockLogin,
+  mockLoginAllowed,
   bindPhone,
   me,
   deleteAccount,

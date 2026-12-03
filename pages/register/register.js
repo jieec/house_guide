@@ -6,15 +6,30 @@ Page({
     authLoading: false,
     authError: '',
     privacyNeed: false,
-    agreed: false
+    agreed: false,
+    mockEnabled: false
   },
   onLoad() {
+    this.setupMockLogin()
     if (auth.getUser()) return wx.reLaunch({ url: '/pages/index/index' })
     this.checkPrivacy()
   },
   onShow() {
+    this.setupMockLogin()
     if (auth.getUser()) return wx.reLaunch({ url: '/pages/index/index' })
     this.checkPrivacy()
+  },
+  setupMockLogin() {
+    this.setData({ mockEnabled: auth.mockLoginAllowed() })
+  },
+  mockLogin() {
+    if (this.data.authLoading) return
+    const user = auth.mockLogin()
+    if (!user) {
+      return wx.showToast({ title: '当前环境不支持模拟登录', icon: 'none' })
+    }
+    app.globalData.user = user
+    wx.reLaunch({ url: '/pages/index/index' })
   },
   checkPrivacy() {
     if (typeof wx.getPrivacySetting !== 'function') return

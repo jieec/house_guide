@@ -35,6 +35,13 @@
     </button>
 
     <view wx:if="{{authError}}" class="register-error">{{authError}}</view>
+
+    <view wx:if="{{mockEnabled}}" class="register-mock">
+      <view class="register-mock-line">开发测试</view>
+      <button class="register-mock-btn" bindtap="mockLogin">模拟登录（不调用手机号接口）</button>
+      <view class="register-mock-tip">仅开发版/体验版显示，正式版自动隐藏</view>
+    </view>
+
     <view class="register-note">未登录无法进入房源和评估页面</view>
   </view>
 </view>

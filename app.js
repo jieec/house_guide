@@ -1,10 +1,12 @@
+const auth = require('./utils/auth.js')
+
 App({
   globalData: {
     location: null,
     user: null
   },
   readCachedUser() {
-    const user = this.globalData.user || wx.getStorageSync('auth_user_v1')
+    const user = this.globalData.user || auth.getUser()
     return user && user.phoneBound ? user : null
   },
   onLaunch() {
