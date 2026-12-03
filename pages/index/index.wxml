@@ -80,7 +80,28 @@
     </view>
 
     <!-- ============ 收尾 ============ -->
-    <view class="summary-strip animated" style="animation-delay: .34s">
+    <!-- ============ 小程序评分 ============ -->
+    <view class="rating-card animated" style="animation-delay: .30s">
+      <view class="rating-head">
+        <view class="rating-copy">
+          <view class="rating-title">给小程序的体验打个分</view>
+          <view class="rating-subtitle">你的反馈会帮助我们持续改进</view>
+        </view>
+        <view class="rating-badge">FEEDBACK</view>
+      </view>
+      <view class="rating-stars" aria-role="radiogroup">
+        <text wx:for="{{ratingStars}}"
+              wx:key="value"
+              class="rating-star {{item.active ? 'is-active' : ''}}"
+              data-value="{{item.value}}"
+              bindtap="onRateStar"
+              aria-role="button"
+              aria-label="给小程序评{{item.value}}星">{{item.active ? '★' : '☆'}}</text>
+      </view>
+      <view class="rating-status {{rating ? 'is-done' : ''}}">{{ratingText}}</view>
+    </view>
+
+    <view class="summary-strip animated" style="animation-delay: .38s">
       <image class="summary-ill" src="/images/爱心水獭.jpg" mode="aspectFill"></image>
       <view class="summary-copy">
         <view class="summary-title">从基础信息到专业结论</view>

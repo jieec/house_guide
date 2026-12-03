@@ -428,3 +428,92 @@ page {
   color: #9490B2;
   margin-top: 4rpx;
 }
+
+/* ==================== 小程序评分 ==================== */
+
+.rating-card {
+  margin-top: 32rpx;
+  padding: 30rpx 32rpx 28rpx;
+  background: #FFFFFF;
+  border: 1rpx solid #EBE8F7;
+  border-radius: 34rpx;
+  box-shadow: 0 6rpx 28rpx rgba(55, 44, 87, 0.05);
+}
+
+.rating-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20rpx;
+}
+
+.rating-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.rating-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #2A2846;
+  letter-spacing: 0.5rpx;
+}
+
+.rating-subtitle {
+  margin-top: 8rpx;
+  font-family: var(--font-serif);
+  font-size: 24rpx;
+  line-height: 1.6;
+  color: #5F5C82;
+  letter-spacing: 0.3rpx;
+}
+
+.rating-badge {
+  flex: 0 0 auto;
+  margin-top: 4rpx;
+  font-family: var(--font-sans);
+  font-size: 18rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+  color: #A8743F;
+  opacity: 0.8;
+}
+
+.rating-stars {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 22rpx;
+}
+
+.rating-star {
+  display: block;
+  padding: 2rpx 8rpx;
+  font-size: 56rpx;
+  line-height: 1;
+  color: #D8D3EC;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.rating-star.is-active {
+  color: #C0A055;
+  text-shadow: 0 4rpx 14rpx rgba(192, 160, 85, 0.22);
+}
+
+.rating-star:active {
+  transform: scale(0.9);
+}
+
+.rating-status {
+  margin-top: 12rpx;
+  min-height: 34rpx;
+  font-family: var(--font-serif);
+  font-size: 23rpx;
+  line-height: 1.5;
+  color: #7A7698;
+  letter-spacing: 0.3rpx;
+}
+
+.rating-status.is-done {
+  color: #8B6A37;
+}

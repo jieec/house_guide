@@ -1,12 +1,19 @@
 const USER_KEY = 'auth_user_v1'
 const LOGIN_FUNCTION = 'login'
 
+function parseRating(value) {
+  const rating = Number(value)
+  return Number.isInteger(rating) && rating >= 1 && rating <= 5 ? rating : 0
+}
+
 function normalizeUser(value) {
   if (!value || typeof value !== 'object') return null
   return {
     id: String(value.id || ''),
     phoneMasked: String(value.phoneMasked || ''),
     phoneBound: value.phoneBound === true,
+    rating: parseRating(value.rating),
+    ratingUpdatedAt: value.ratingUpdatedAt || '',
     createdAt: value.createdAt || '',
     updatedAt: value.updatedAt || ''
   }
@@ -72,6 +79,14 @@ function deleteAccount() {
   return call('deleteAccount')
 }
 
+function rate(value) {
+  const rating = Number(value)
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return Promise.reject(Object.assign(new Error('请选择1到5星'), { code: 'INVALID_RATING' }))
+  }
+  return call('rate', { rating })
+}
+
 module.exports = {
   USER_KEY,
   getUser,
@@ -79,5 +94,6 @@ module.exports = {
   clearUser,
   bindPhone,
   me,
-  deleteAccount
+  deleteAccount,
+  rate
 }

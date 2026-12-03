@@ -33,7 +33,7 @@
 | `pages/register/register.wxml` | 手机号授权按钮、隐私授权 |
 | `pages/register/register.wxss` | 注册页样式 |
 | `pages/mine/mine.js` | 退出、注销、清除数据 |
-| `cloudfunctions/login/index.js` | 手机号换绑、登录态、注销 |
+| `cloudfunctions/login/index.js` | 手机号换绑、登录态、评分、注销 |
 | `utils/auth.js` | 登录态缓存和云函数调用 |
 | `app.json` | 注册页路由、`__usePrivacyCheck__` |
 

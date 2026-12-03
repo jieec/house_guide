@@ -18,6 +18,8 @@ function publicUser(doc) {
     id: String(doc._id || ''),
     phoneMasked: doc.phoneMasked || maskPhone(doc.phone || ''),
     phoneBound: !!doc.phone,
+    rating: Number.isInteger(doc.rating) && doc.rating >= 1 && doc.rating <= 5 ? doc.rating : 0,
+    ratingUpdatedAt: doc.ratingUpdatedAt || '',
     createdAt: doc.createdAt || '',
     updatedAt: doc.updatedAt || ''
   }
@@ -49,16 +51,41 @@ async function bindPhone(openid, code) {
 
   const previous = await readUser(openid)
   const now = new Date().toISOString()
-  const doc = {
+  const patch = {
     phone: String(phone),
     phoneMasked: maskPhone(String(phone)),
     countryCode: String(phoneInfo.countryCode || '86'),
     updatedAt: now,
     lastLoginAt: now
   }
-  if (!previous) doc.createdAt = now
-  await db.collection(USERS).doc(openid).set({ data: doc })
-  return { ok: true, user: publicUser(Object.assign({ _id: openid }, previous || {}, doc)) }
+  let merged
+  if (previous) {
+    // 使用 update 而不是 set，避免重新登录时把已有评分等字段覆盖掉。
+    await db.collection(USERS).doc(openid).update({ data: patch })
+    merged = Object.assign({ _id: openid }, previous, patch)
+  } else {
+    const doc = Object.assign({ createdAt: now }, patch)
+    await db.collection(USERS).doc(openid).set({ data: doc })
+    merged = Object.assign({ _id: openid }, doc)
+  }
+  return { ok: true, user: publicUser(merged) }
+}
+
+async function rate(openid, value) {
+  const rating = Number(value)
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return fail('INVALID_RATING', '请选择1到5星')
+  }
+  const previous = await readUser(openid)
+  if (!previous) return fail('UNAUTHORIZED', '请先完成手机号登录')
+  const now = new Date().toISOString()
+  const patch = {
+    rating,
+    ratingUpdatedAt: now,
+    updatedAt: now
+  }
+  await db.collection(USERS).doc(openid).update({ data: patch })
+  return { ok: true, user: publicUser(Object.assign({ _id: openid }, previous, patch)) }
 }
 
 exports.main = async event => {
@@ -74,6 +101,9 @@ exports.main = async event => {
     }
     if (action === 'bindPhone') {
       return await bindPhone(openid, event && event.code)
+    }
+    if (action === 'rate') {
+      return await rate(openid, event && event.rating)
     }
     if (action === 'deleteAccount') {
       await db.collection(USERS).doc(openid).remove()
