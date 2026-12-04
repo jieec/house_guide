@@ -15,7 +15,7 @@
     </view>
 
     <view class="register-title">手机号登录</view>
-    <view class="register-desc">首次登录会自动创建账号。手机号仅用于登录、账号识别和保存评估记录，不用于营销。</view>
+    <view class="register-desc">首次登录会自动创建账号。手机号仅用于登录和账号识别，不用于营销。</view>
 
     <view class="register-agree" bindtap="toggleAgree">
       <view class="agree-box {{agreed ? 'checked' : ''}}">
@@ -35,13 +35,6 @@
     </button>
 
     <view wx:if="{{authError}}" class="register-error">{{authError}}</view>
-
-    <view wx:if="{{mockEnabled}}" class="register-mock">
-      <view class="register-mock-line">开发测试</view>
-      <button class="register-mock-btn" bindtap="mockLogin">模拟登录（不调用手机号接口）</button>
-      <view class="register-mock-tip">仅开发版/体验版显示，正式版自动隐藏</view>
-    </view>
-
     <view class="register-note">未登录无法进入房源和评估页面</view>
   </view>
 </view>

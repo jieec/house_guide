@@ -9,6 +9,20 @@ test('rating rejects values outside 1-5 before calling the cloud function', asyn
   await assert.rejects(auth.rate('not-a-number'), /请选择1到5星/)
 })
 
+test('stale mock login cache is cleared', () => {
+  let stored = { id: 'mock-1', phoneBound: true, mock: true }
+  global.wx = {
+    getStorageSync: () => stored,
+    removeStorageSync: () => { stored = null }
+  }
+  try {
+    assert.equal(auth.getUser(), null)
+    assert.equal(stored, null)
+  } finally {
+    delete global.wx
+  }
+})
+
 test('rating calls the login cloud function and caches the returned rating', async () => {
   let stored = null
   let request = null
