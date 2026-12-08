@@ -1,6 +1,5 @@
 const app = getApp()
 const regionData = require('../../utils/region.js')
-const CITY_LIST = require('../../utils/cities.js')
 
 Page({
   data: {
@@ -13,8 +12,7 @@ Page({
     districtInput: '',
     estate: '',
     buildingCount: '',
-    community: '',
-    locating: false
+    community: ''
   },
   async onLoad() {
     const provinces = regionData.map((r) => r.name)
@@ -54,57 +52,6 @@ Page({
   refreshDistricts(pIndex, cIndex) {
     const districts = regionData[pIndex].cities[cIndex].districts
     this.setData({ districts, dIndex: 0, districtInput: '' })
-  },
-  locateMe() {
-    if (this.data.locating) return
-    this.setData({ locating: true })
-    const self = this
-    wx.getLocation({
-      type: 'gcj02',
-      success(res) {
-        self.setData({ locating: false })
-        let best = null
-        let minD = Infinity
-        for (const c of CITY_LIST) {
-          const d = (c.lat - res.latitude) * (c.lat - res.latitude) + (c.lng - res.longitude) * (c.lng - res.longitude)
-          if (d < minD) {
-            minD = d
-            best = c
-          }
-        }
-        const distKm = Math.sqrt(minD) * 111
-        if (!best || distKm > 300) {
-          wx.showToast({ title: '当前位置超出覆盖范围', icon: 'none' })
-          return
-        }
-        const cityName = best.name
-        const norm = (s) => String(s || '').replace(/市$/, '')
-        let found = false
-        for (let p = 0; p < regionData.length; p++) {
-          const cities = regionData[p].cities
-          for (let c = 0; c < cities.length; c++) {
-            if (norm(cities[c].name) === norm(cityName)) {
-              self.setData({ pIndex: p })
-              self.refreshCities(p)
-              self.setData({ cIndex: c })
-              self.refreshDistricts(p, c)
-              found = true
-              break
-            }
-          }
-          if (found) break
-        }
-        if (found) {
-          wx.showToast({ title: '已定位到 ' + cityName, icon: 'success' })
-        } else {
-          wx.showToast({ title: '定位到 ' + cityName + '，请手动确认', icon: 'none' })
-        }
-      },
-      fail() {
-        self.setData({ locating: false })
-        wx.showToast({ title: '未授权定位，请手动选择', icon: 'none' })
-      }
-    })
   },
   onProvinceChange(e) {
     const pIndex = Number(e.detail.value)

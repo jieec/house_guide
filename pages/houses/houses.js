@@ -1,5 +1,4 @@
 const app = getApp()
-const CITY_LIST = require('../../utils/cities.js')
 const regionData = require('../../utils/region.js')
 
 const CITIES = []
@@ -32,7 +31,6 @@ Page({
     newPage: 0,
     newHasMore: true,
     loading: false,
-    locating: false,
     cloudOk: true,
     fromCommDb: false,
     showCityPanel: false,
@@ -92,46 +90,6 @@ Page({
     this.setData({ cityIndex: idx, showCityPanel: false, keyword: '' })
     app.setCity(this.data.cities[idx])
     this.reload()
-  },
-
-  locateMe() {
-    if (this.data.locating) return
-    this.setData({ locating: true })
-    const self = this
-    wx.getLocation({
-      type: 'gcj02',
-      success(res) {
-        self.setData({ locating: false })
-        let best = null
-        let minD = Infinity
-        for (const c of CITY_LIST) {
-          const d = (c.lat - res.latitude) * (c.lat - res.latitude) + (c.lng - res.longitude) * (c.lng - res.longitude)
-          if (d < minD) {
-            minD = d
-            best = c
-          }
-        }
-        const distKm = Math.sqrt(minD) * 111
-        if (best && distKm < 300) {
-          const norm = String(best.name).replace(/市$/, '')
-          const i = self.data.cities.indexOf(norm)
-          if (i >= 0) {
-            self.setData({ cityIndex: i, keyword: '' })
-            app.setCity(norm)
-            wx.showToast({ title: '已定位到 ' + best.name, icon: 'success' })
-            self.reload()
-          } else {
-            wx.showToast({ title: best.name + ' 暂未收录', icon: 'none' })
-          }
-        } else {
-          wx.showToast({ title: '当前位置超出覆盖范围', icon: 'none' })
-        }
-      },
-      fail() {
-        self.setData({ locating: false })
-        wx.showToast({ title: '未授权定位，请手动选择城市', icon: 'none' })
-      }
-    })
   },
 
   onTypeChange(e) {

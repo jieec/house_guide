@@ -127,9 +127,6 @@
   transform: scale(0.98);
 }
 
-.locate-btn.locating {
-  opacity: 0.72;
-}
 
 .locate-hint {
   font-family: var(--font-serif);

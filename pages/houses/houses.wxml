@@ -26,7 +26,6 @@
         <view class="city-name">{{cities[cityIndex]}}</view>
         <view class="city-arrow"><view class="ic ic-chevron ic-sm"></view>点击搜索 / 切换城市</view>
       </view>
-      <view class="locate-btn" catchtap="locateMe">{{locating ? '定位中...' : 'GPS定位'}}</view>
     </view>
 
 <view class="city-mask" wx:if="{{showCityPanel}}" bindtap="closeCityPanel"></view>

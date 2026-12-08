@@ -4,17 +4,9 @@
 <view class="page-heading animated">
   <view class="heading-main">
     <view class="eyebrow">LOCATION / SETUP</view>
-    <view class="page-title">选择定位</view>
-    <view class="page-subtitle">定位到省市区与小区，后续测算会自动带入</view>
+    <view class="page-title">选择城市/区域</view>
+    <view class="page-subtitle">手动选择省市区与小区，后续测算会自动带入</view>
   </view>
-</view>
-
-<view class="locate-bar">
-  <view class="locate-btn {{locating ? 'locating' : ''}}" bindtap="locateMe">
-    <view class="ic ic-pin"></view>
-    <text>{{locating ? '定位中...' : 'GPS 自动定位'}}</text>
-  </view>
-  <view class="locate-hint">自动识别所在省市，识别后可再微调</view>
 </view>
 
 <view class="card animated" style="animation-delay: 0.05s">
