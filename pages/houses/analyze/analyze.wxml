@@ -2,6 +2,11 @@
 <image class="global-fixed-bg" src="/images/整体背景.jpg" mode="aspectFill"></image>
 
 <view class="analysis-main">
+  <view class="ai-generated-banner" wx:if="{{!isRent}}">
+    <text class="ai-generated-badge">AI生成</text>
+    <text class="ai-generated-text">本页估价与建议包含人工智能生成内容，仅供参考，请结合人工核实。</text>
+  </view>
+
   <view class="demo-strip" wx:if="{{demoMode}}">
     <view class="demo-title">本地演示 · 全部为模拟数据</view>
     <view class="demo-copy">用于验证估价、页面和 PDF 流程，不代表真实房产或在线模型结果。</view>

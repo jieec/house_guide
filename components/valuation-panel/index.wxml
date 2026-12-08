@@ -1,4 +1,5 @@
 <view class="valuation-panel">
+  <view wx:if="{{view}}" class="valuation-ai-label">AI生成 · 人工智能生成内容，仅供参考</view>
   <view wx:if="{{loading}}" class="valuation-state">正在生成估价，请稍候…</view>
   <view wx:elif="{{error}}" class="valuation-state valuation-error">
     <view>估价未完成</view><view class="valuation-copy">{{error}}</view>

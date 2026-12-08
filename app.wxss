@@ -732,3 +732,38 @@ textarea::placeholder {
 .avatar-icon {
   display: none !important;
 }
+
+/* AI 生成内容标识：深度合成合规展示 */
+.ai-generated-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  margin: 18rpx 0 24rpx;
+  padding: 18rpx 20rpx;
+  background: #FFF6E8;
+  border: 1rpx solid #E8CFA9;
+  border-radius: 18rpx;
+}
+
+.ai-generated-badge {
+  flex: 0 0 auto;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+  background: #A8743F;
+  color: #FFFFFF;
+  font-family: var(--font-sans);
+  font-size: 20rpx;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.5rpx;
+}
+
+.ai-generated-text {
+  flex: 1;
+  min-width: 0;
+  color: #755127;
+  font-family: var(--font-serif);
+  font-size: 23rpx;
+  line-height: 1.65;
+  letter-spacing: 0.3rpx;
+}

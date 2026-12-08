@@ -11,6 +11,11 @@
       </view>
     </view>
 
+    <view class="ai-generated-banner">
+      <text class="ai-generated-badge">AI生成</text>
+      <text class="ai-generated-text">本页评估与建议包含人工智能生成内容，仅供参考，请结合人工核实。</text>
+    </view>
+
     <view class="bg-orb orb-1"></view>
     <view class="bg-orb orb-2"></view>
 
