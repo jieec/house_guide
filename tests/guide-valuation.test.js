@@ -44,6 +44,7 @@ function setup(clientOverrides = {}) {
       if (name.endsWith('valuation-result.js')) return { canExportValuation: value => !!(value && ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data'].includes(value.status)) }
       if (name.endsWith('report-export.js')) return { exportReport: async page => { exports++; return { ok: true, valuationId: page.data.valuationReport.valuationId } } }
       if (name.endsWith('appraisal.js')) return require(path.join(__dirname, '../utils/appraisal.js'))
+      if (name.endsWith('business-competitors.js')) return require(path.join(__dirname, '../utils/business-competitors.js'))
       throw new Error('unexpected dependency ' + name)
     }, console, Date, setTimeout, clearTimeout, encodeURIComponent })
   const page = { ...definition, data: JSON.parse(JSON.stringify(definition.data)) }

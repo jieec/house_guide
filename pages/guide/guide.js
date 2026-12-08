@@ -4,6 +4,7 @@ const reportExport = require('../../utils/report-export.js')
 const valuationClient = require('../../utils/valuation-client.js')
 const valuationResult = require('../../utils/valuation-result.js')
 const appraisal = require('../../utils/appraisal.js')
+const businessCompetitors = require('../../utils/business-competitors.js')
 
 function emptyReport() {
   return { basic: [], basicGroups: [], prices: [], advice: [], tools: [], competitors: [], traffic: [], schools: [], missing: [], deals: [], dealSummary: '' }
@@ -322,7 +323,7 @@ Page({
           db.collection('houses').where({ city, community: doc.community, category: '租房' }).limit(100).get().then(r => r.data || []),
           this.queryCityAverage(db, city),
           db.collection('policies').where(db.command.or([{ city }, { city: '全国' }])).limit(5).get().then(r => r.data || []),
-          this.queryCompetitors(db, city, doc.district, doc.community),
+          this.queryCompetitors(db, city, doc.community, doc),
           this.queryAuctionDeals(db, city, doc.community)
         ])
         market = { sales, rents, cityResult, policies, competitorStats, auctionDeals }
@@ -352,18 +353,8 @@ Page({
       }).catch(() => ({ price: 0, count: 0 }))
   },
 
-  queryCompetitors(db, city, district, community) {
-    if (!district) return Promise.resolve([])
-    const $ = db.command.aggregate
-    return db.collection('houses').aggregate()
-      .match({ city, district, category: '二手房' })
-      .group({ _id: '$community', average: $.avg('$unit_price'), count: $.sum(1) })
-      .sort({ count: -1 }).limit(10).end()
-      .then(res => (res.list || []).filter(row => row._id && row._id !== community).slice(0, 8).map(row => ({
-        name: row._id,
-        value: show(row.average ? Math.round(row.average) : '', '元/㎡'),
-        meta: row.count + '套挂牌样本'
-      }))).catch(() => [])
+  queryCompetitors(db, city, community, doc) {
+    return businessCompetitors.query(db, city, community, doc)
   },
 
   exportPdf() {
@@ -505,10 +496,8 @@ Page({
     const traffic = poiNames([].concat(pois.subway || [], pois.bus || [], cats.station || []), 8, doc.city)
     const schools = poiNames([].concat(pois.school || [], cats.school || []), 8, doc.city)
     const hospitals = poiNames([].concat(pois.hospital || [], cats.hospital || []), 5, doc.city)
-    const nearCompetitors = (doc.nearComms || []).slice(0, 8).map(it => ({
-      name: it.name || it.community || '周边小区', value: show(first(it.price, it.avgPrice), '元/㎡'), meta: parseDist(it.dist) ? parseDist(it.dist) + '米' : ''
-    }))
-    const competitors = nearCompetitors.length ? nearCompetitors : (competitorStats || [])
+    // 只用同商圈、同类型、价格相近的竞品；不再回退到行政区或泛“附近小区”。
+    const competitors = competitorStats || []
     const rentRatio = communityAvg && rentAvg ? rentAvg * 12 / communityAvg * 100 : 0
     const investmentLine = /住宅/.test(propertyForRule) ? 2.6 : 4.5
     const priceDiff = cityAvg && communityAvg ? (communityAvg - cityAvg) / cityAvg * 100 : 0

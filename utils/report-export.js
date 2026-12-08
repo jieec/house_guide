@@ -45,7 +45,7 @@ function collect(page) {
   const report = d.report || {}
   const selected = d.selectedCommunity || {}
   const basic = report.basic && report.basic.length ? report.basic : legacyRows({ ...savedBasic, ...selected, ...d.form }, {
-    communityName: '小区名称', areaRank: '区域', traffic: '交通', school: '周边学校', competitors: '周边竞品',
+    communityName: '小区名称', areaRank: '区域', traffic: '交通', school: '周边学校', competitors: '同商圈竞品',
     area: '面积（㎡）', age: '房龄（年）', avgPrice: '小区均价', recentDealPrice: '近期价格参考', recentDealVolume: '近期记录数', historyPrice: '历史价格参考', historyDealCount: '历史记录数'
   })
   const prices = report.prices && report.prices.length ? report.prices : legacyRows(current, {
@@ -122,7 +122,7 @@ function collect(page) {
       dataStatus: report.missing && report.missing.length ? '部分数据待核实' : '数据完整'
     },
     sections: [
-      { number: '01', title: '基本信息', items: lineItems(basic).concat(lineItems([{ label: '交通配套', value: report.traffic }, { label: '教育配套', value: report.schools }, { label: '周边竞品', value: report.competitors && report.competitors.map(i => i.name + ' ' + i.value) }])) },
+      { number: '01', title: '基本信息', items: lineItems(basic).concat(lineItems([{ label: '交通配套', value: report.traffic }, { label: '教育配套', value: report.schools }, { label: '同商圈竞品', value: report.competitors && report.competitors.map(i => i.name + ' ' + i.value) }])) },
       { number: '02', title: '价值分析', items: lineItems(prices).concat(lineItems(report.priceDetails || []).map(item => ({ ...item, detail: true }))) },
       { number: '03', title: '购置建议', items: lineItems(advice).concat(lineItems(policyItems)).concat(report.missing && report.missing.length ? [{ label: '待核实数据', value: report.missing.join('、'), warning: true }] : []) },
       { number: '04', title: '工具使用与测算', items: lineItems(toolItems) }

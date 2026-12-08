@@ -130,13 +130,13 @@
           <view class="amenity-list" wx:if="{{report.schools.length}}"><view class="amenity-item" wx:for="{{report.schools}}" wx:key="*this"><text class="amenity-dot"></text><text>{{item}}</text></view></view>
           <view class="no-data" wx:else>后台暂无教育配套数据</view>
         </view>
-        <view class="section-title">竞品分析</view>
+        <view class="section-title">同商圈竞品</view>
         <view class="data-card">
           <view class="competitor" wx:for="{{report.competitors}}" wx:key="name">
             <view><view class="competitor-name">{{item.name}}</view><view class="competitor-meta">{{item.meta}}</view></view>
             <view class="competitor-price">{{item.value}}</view>
           </view>
-          <view class="no-data" wx:if="{{!report.competitors.length}}">后台暂无周边竞品数据</view>
+          <view class="no-data" wx:if="{{!report.competitors.length}}">后台暂无同商圈竞品数据</view>
         </view>
       </view>
 

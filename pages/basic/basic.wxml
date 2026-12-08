@@ -56,8 +56,8 @@
     <textarea class="form-input" placeholder="自动填充周边学校" value="{{form.school}}" data-field="school" bindinput="onInput" auto-height maxlength="200" />
   </view>
   <view class="form-row">
-    <view class="form-label">周边竞品</view>
-    <textarea class="form-input" placeholder="自动填充同小区房源情况" value="{{form.competitors}}" data-field="competitors" bindinput="onInput" auto-height maxlength="200" />
+    <view class="form-label">同商圈竞品</view>
+    <textarea class="form-input" placeholder="自动填充同商圈、价格相近的竞品" value="{{form.competitors}}" data-field="competitors" bindinput="onInput" auto-height maxlength="200" />
   </view>
 </view>
 

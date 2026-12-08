@@ -1,6 +1,7 @@
 const app = getApp()
 const reportExport = require('../../utils/report-export.js')
 const cf = require('../../utils/commfetch.js')
+const businessCompetitors = require('../../utils/business-competitors.js')
 
 const reportFinance = require('../../utils/report-finance.js')
 
@@ -88,7 +89,7 @@ Page({
     this.setData({ communityName: name, autoFilled: false })
     this.refreshBudgetScope()
     const loc = app.globalData.location || {}
-    Promise.all([cf.getCommDoc(city, name), this.getListStats(city, name)]).then(([doc, stats]) => {
+    Promise.all([cf.getCommDoc(city, name), this.getListStats(city, name)]).then(async ([doc, stats]) => {
       if (city !== this.data.city || name !== this.data.communityName) return
       const f = { ...this.data.form }
       let filled = false
@@ -100,8 +101,13 @@ Page({
         if (loc.district) f.areaRank = loc.district
         f.traffic = cf.poisToText(pois, ['subway', 'bus'], 5)
         f.school = cf.poisToText(pois, ['school'], 5)
-        const near = doc.nearComms || []
-        f.competitors = near.map(n => `${n.name}(${n.price ? n.price + '元/㎡' : ''}${n.dist ? '，约' + cf.normDist(n.dist) + '米' : ''})`).join('、')
+        try {
+          const db = wx.cloud.database()
+          const comps = await businessCompetitors.query(db, city, name, doc)
+          f.competitors = comps.slice(0, 5).map(n => n.name + '(' + n.value + '，' + String(n.meta).split(' · ')[0] + ')').join('、')
+        } catch (_) {
+          f.competitors = ''
+        }
         if (price.price) {
           f.avgPrice = price.price
           f.historyPrice = f.historyPrice || price.price
