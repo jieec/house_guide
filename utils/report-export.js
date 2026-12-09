@@ -1,4 +1,5 @@
 const pdf = require('./pdf.js')
+const { mentionsPeerPricing } = require('./valuation-customer-text.js')
 
 function value(v) {
   if (v === undefined || v === null || v === '') return '暂无数据'
@@ -7,11 +8,14 @@ function value(v) {
   return String(v)
 }
 
+function publicItem(item) {
+  return item && ![item.key, item.group, item.name, item.label, value(item.value)].some(mentionsPeerPricing)
+}
 function lineItems(items) {
-  return (items || []).filter(Boolean).map(item => ({
+  return (items || []).filter(publicItem).map(item => ({
     label: item.label || item.name || '项目',
     value: value(item.value !== undefined ? item.value : item),
-    note: item.note || '',
+    note: mentionsPeerPricing(item.note) ? '' : item.note || '',
     emphasis: !!item.emphasis,
     detail: !!item.detail,
     warning: !!item.warning,
@@ -44,8 +48,10 @@ function collect(page) {
   const current = { ...savedBasic, ...savedAnalysis, ...savedConclusion, ...savedFinance, ...d }
   const report = d.report || {}
   const selected = d.selectedCommunity || {}
+  const missing = (report.missing || []).filter(item => !mentionsPeerPricing(item))
+  const chart = (report.prices || []).filter(publicItem).map(item => ({ ...item, note: mentionsPeerPricing(item.note) ? '' : item.note }))
   const basic = report.basic && report.basic.length ? report.basic : legacyRows({ ...savedBasic, ...selected, ...d.form }, {
-    communityName: '小区名称', areaRank: '区域', traffic: '交通', school: '周边学校', competitors: '同商圈竞品',
+    communityName: '小区名称', areaRank: '区域', traffic: '交通', school: '周边学校',
     area: '面积（㎡）', age: '房龄（年）', avgPrice: '小区均价', recentDealPrice: '近期价格参考', recentDealVolume: '近期记录数', historyPrice: '历史价格参考', historyDealCount: '历史记录数'
   })
   const prices = report.prices && report.prices.length ? report.prices : legacyRows(current, {
@@ -107,24 +113,24 @@ function collect(page) {
   }
   if (!toolItems.length) toolItems.push({ label: '预算状态', value: finance.message })
   return {
-    chart: report.prices || [],
+    chart,
     adviceVisual: report.advice || null,
     generatedAt: new Date().toLocaleDateString(),
     title: selected.community || d.communityName || savedBasic.communityName || '房产评估报告',
     subtitle: [selected.city || d.city, selected.district || d.district].filter(Boolean).join(' '),
     updatedAt: d.updatedAt || '',
-    missing: report.missing || [],
+    missing,
     summary: {
       investmentScore: report.advice && report.advice.investment ? report.advice.investment.totalScore : '',
       investmentLevel: report.advice && report.advice.investment ? report.advice.investment.level : '暂无结论',
       selfuseScore: report.advice && report.advice.selfuse ? report.advice.selfuse.totalScore : '',
       selfuseLevel: report.advice && report.advice.selfuse ? report.advice.selfuse.level : '暂无结论',
-      dataStatus: report.missing && report.missing.length ? '部分数据待核实' : '数据完整'
+      dataStatus: missing.length ? '部分数据待核实' : '数据完整'
     },
     sections: [
-      { number: '01', title: '基本信息', items: lineItems(basic).concat(lineItems([{ label: '交通配套', value: report.traffic }, { label: '教育配套', value: report.schools }, { label: '同商圈竞品', value: report.competitors && report.competitors.map(i => i.name + ' ' + i.value) }])) },
+      { number: '01', title: '基本信息', items: lineItems(basic).concat(lineItems([{ label: '交通配套', value: report.traffic }, { label: '教育配套', value: report.schools }])) },
       { number: '02', title: '价值分析', items: lineItems(prices).concat(lineItems(report.priceDetails || []).map(item => ({ ...item, detail: true }))) },
-      { number: '03', title: '购置建议', items: lineItems(advice).concat(lineItems(policyItems)).concat(report.missing && report.missing.length ? [{ label: '待核实数据', value: report.missing.join('、'), warning: true }] : []) },
+      { number: '03', title: '购置建议', items: lineItems(advice).concat(lineItems(policyItems)).concat(missing.length ? [{ label: '待核实数据', value: missing.join('、'), warning: true }] : []) },
       { number: '04', title: '工具使用与测算', items: lineItems(toolItems) }
     ]
   }

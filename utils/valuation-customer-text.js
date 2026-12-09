@@ -1,6 +1,12 @@
 // Format text attached to a saved valuation without modifying that snapshot.
 // Reports from older releases can contain database references inside AI prose.
-function customerTextFor(report) {
+function mentionsPeerPricing(value) {
+  if (typeof value !== 'string') return false
+  return /竞品|对标盘|内部(?:参考价|核价)|peer[_ -]?(?:reference|check|benchmark|community)|competitor/i.test(value) ||
+    /(?:周边|邻近|相邻|对标|其他|其它|可比)小区.{0,32}(?:参考价|均价|核价|单价|差额|价差|偏差|元\s*[/／])/i.test(value)
+}
+
+function customerTextFor(report, { hidePeerPricing = false } = {}) {
   const tokens = new Set()
   function remember(value) {
     if (typeof value === 'string' && value.length >= 3 && /[a-z]/i.test(value) && /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/.test(value)) tokens.add(value)
@@ -24,6 +30,7 @@ function customerTextFor(report) {
   // Word boundaries retain decimals, legitimate units, and ID-like substrings in names.
   const knownRefs = known.length ? new RegExp('\\b(?:' + known.join('|') + ')\\b', 'gi') : null
   return function customerText(value) {
+    if (hidePeerPricing && mentionsPeerPricing(value)) return ''
     let s = value == null ? '' : String(value)
     s = s.replace(/价格偏离复核阈值尚未校准[，,、 ]*模型候选价需人工复核|(?:价格)?偏离阈值待校准/g, 'AI给出的价格仍需人工复核')
       .replace(/模型候选价相对公式基准的偏离超过配置阈值/g, 'AI估价与规则测算相差较大，需进一步核价')
@@ -73,4 +80,4 @@ function mainComparison(target, match, sale, includeHouse) {
   return null
 }
 
-module.exports = { customerTextFor, mainComparison }
+module.exports = { customerTextFor, mainComparison, mentionsPeerPricing }

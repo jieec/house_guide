@@ -218,7 +218,17 @@ function paintPage(ctx, page) {
   ctx.textAlign = 'left'; ctx.textBaseline = 'top'
   for (const c of page.commands) {
     if (c.type === 'text') {
+      ctx.textBaseline = c.baseline || 'top'
       ctx.font = font(c.size, c.bold, c.serif); ctx.fillStyle = c.color; ctx.fillText(c.text, c.x, c.y)
+    } else if (c.type === 'line') {
+      ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + c.dx, c.y + c.dy)
+      ctx.strokeStyle = c.stroke; ctx.lineWidth = c.lineWidth; ctx.stroke()
+    } else if (c.type === 'dot') {
+      ctx.beginPath(); ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2)
+      if (c.stroke) {
+        ctx.strokeStyle = c.stroke; ctx.lineWidth = c.lineWidth; ctx.stroke()
+      }
+      ctx.fillStyle = c.fill; ctx.fill()
     } else {
       ctx.fillStyle = c.fill
       const r = Math.min(c.radius, c.w / 2, c.h / 2), x = c.x, y = c.y, w = c.w, h = c.h

@@ -1,7 +1,10 @@
 const { customerTextFor, mainComparison } = require('./valuation-customer-text.js')
 const READY_STATUSES = ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data']
 const STATUS_LABELS = { model_estimate: '估价已完成', needs_review: 'AI 分析待人工复核', rule_only: '按估价规则测算', insufficient_data: '数据不足，暂无有效估价', processing: '估价处理中', failed: '评估未完成' }
-const FIELD_LABELS = { areaSqm: '真实面积', floor: '楼层', totalFloors: '总楼层', rooms: '户型', orientation: '朝向', decoration: '装修', propertyType: '房屋性质', occupancy: '占用情况', deliveryStatus: '交付条件', saleDeals: '可核查成交实例', marketPriceReference: '市场价格资料', buildYear: '建成年份', bedrooms: '居室数', ceilingHeightM: '建筑层高', managementGrade: '物业服务情况', elevator: '电梯', parking: '车位比' }
+const FIELD_LABELS = { areaSqm: '真实面积', floor: '楼层', totalFloors: '总楼层', rooms: '户型', orientation: '朝向', decoration: '装修', propertyType: '房屋性质', occupancy: '占用情况', deliveryStatus: '交付条件', saleDeals: '可核查成交实例', marketPriceReference: '市场价格资料', buildYear: '建成年份', bedrooms: '居室数', ceilingHeightM: '建筑层高', managementGrade: '物业服务情况', elevator: '电梯', parking: '车位比', phase: '所在期区', building: '所在楼栋', product: '房屋产品类型', deliveryYear: '交付年份', renovationYear: '装修年份', renovationCondition: '装修维护情况', daylighting: '实际采光与遮挡', schoolZone: '当年招生范围', schoolEligibility: '本户入学资格',
+  westExposure: '实地西晒情况', primarySchoolTier: '对口小学分类', juniorSchoolTier: '对口初中分类',
+  hospitalDistanceM: '最近医院距离', managementTier: '物业公司类型', managementStars: '物业服务星级',
+  parkingPerHousehold: '每户车位数', floorBand: '所在楼层段', developerType: '开发商性质' }
 const KIND_LABELS = { sale_deal: '二手成交', auction_deal: '法拍成交', listing: '出售挂牌', rent: '租赁挂牌', community_reference: '小区参考', filing_reference: '备案参考' }
 const FALLBACK_LABELS = { MODEL_TIMEOUT: '模型调用超时，当前采用公式参考价。', MODEL_NOT_CONFIGURED: '模型尚未配置，当前采用公式参考价。', MODEL_DISABLED: '模型调用已关闭，当前采用公式参考价。', NO_PRICE_EVIDENCE: '缺少有效价格依据。', MODEL_VALIDATION_FAILED: '模型结果未通过校验，当前采用公式参考价。' }
 const positive = n => typeof n === 'number' && Number.isFinite(n) && n > 0
