@@ -1,7 +1,8 @@
 // A4 canvas coordinates. Content is measured before pagination so long comments
 // and historical reports retain a legible type size.
-const { planValuationChart } = require('./valuation-chart-layout.js')
-const { planRangeOverview } = require('./valuation-chart-summary.js')
+const { planChartAtlas } = require('./valuation-chart-atlas.js')
+const { planCompactBody } = require('./valuation-compact-body.js')
+const { assignValuationSheets } = require('./valuation-sheets.js')
 const W = 750, H = 1061, M = 42, CW = W - M * 2, END = 990, BODY_TOP = 112
 const ink = '#252335', deep = '#392f54', mute = '#625c71', line = '#ddd9e3'
 const tint = '#f2eff7', warning = '#784915', cautionBg = '#fbf4e8'
@@ -145,150 +146,54 @@ function valuationPages(ctx, data, font) {
       }
     }
   }
-  const labelWidth = 151
-  function shape(it) {
-    const bodySize = 16, valWidth = CW - labelWidth - 12
-    const cells = wrap(it.value, valWidth, bodySize, !!it.emphasis)
-    // Paragraphs can use the whole line, leaving the two-column arrangement for facts.
-    const narrative = cells.length >= 4 && !it.emphasis
-    const valueX = narrative ? M + 9 : M + labelWidth
-    const values = (narrative ? wrap(it.value, CW - 21, bodySize) : cells).map(s => ({s, size: bodySize}))
-    if (it.note) values.push(...wrap(it.note, narrative ? CW - 21 : valWidth, 14).map(s => ({s, size: 14})))
-    const labels = wrap(it.label, narrative ? CW - 21 : labelWidth - 16, 15, narrative)
-    const n = narrative ? labels.length + values.length : Math.max(labels.length, values.length)
-    return { it, labels, values, valueX, narrative, n }
-  }
-  function groupTitle(title) {
-    box(M, y + 3, CW, 26, tint)
-    text(title, M + 8, y + 7, 16, deep, true)
-    y += 32
-  }
-  function drawChartSection(charts) {
-    section = { title: '市场图表' }
-    const fullHeight = END - BODY_TOP
-    let started = false, overviewConsidered = false
-    function draw(block) {
-      if (!started) { begin(); started = true }
-      else if (y + block.height > END) begin(true)
-      for (const command of block.commands) {
-        page.commands.push({ ...command, x: M + command.x, y: y + command.y })
-      }
-      y += block.height + 8
-    }
-    for (const chart of charts) {
-      let available = fullHeight
-      if (!overviewConsidered && chart.kind === 'observations' && chart.rows?.length >= 8 && Number.isFinite(chart.median)) {
-        overviewConsidered = true
-        const overview = planRangeOverview(ctx, font, charts, CW)
-        if (overview) {
-          const startsSheet = !started || y + overview.height > END
-          draw(overview)
-          // When the summary starts a sheet, follow it with actual observations.
-          // The chart planner retains one price scale when splitting a long list.
-          if (startsSheet) available = END - y
-        }
-      }
-      for (const block of planValuationChart(ctx, font, chart, CW, available)) draw(block)
-    }
-  }
-  function drawRows(items) {
-    const rows = items.map(shape)
-    if (!rows.length) return
-    const groups = rows.filter((r, i) => !i || r.it.group !== rows[i - 1].it.group).length
-    const slots = rows.reduce((n, r) => n + r.n, 0)
-    const free = END - y - groups * 32
-    const step = Math.max(21, Math.min(25, Math.floor((free - rows.length * 8) / slots)))
-    const pad = Math.max(7, Math.min(17, Math.floor((free - slots * step) / rows.length)))
-    const firstBodyTop = y
-    // Plan page breaks once at full height. If the last sheet would carry only
-    // a handful of lines, spread whole rows more evenly over the same page count.
-    function plan(limit, firstLimit = limit) {
-      const placements = []
-      let sheet = 0, at = firstBodyTop, group
-      const pageLimit = () => sheet === 0 ? firstLimit : limit
-      function advance() { sheet++; at = BODY_TOP; group = undefined }
-      for (const row of rows) {
-        let from = 0
-        while (from < row.n) {
-          const minimum = Math.min(row.n - from, 3)
-          const heading = group !== row.it.group
-          if (at + (heading ? 32 : 0) + minimum * step + pad > pageLimit() && at !== BODY_TOP) {
-            advance(); continue
-          }
-          const showGroup = group !== row.it.group
-          if (showGroup) { at += 32; group = row.it.group }
-          const count = Math.min(row.n - from, Math.max(1, Math.floor((pageLimit() - at - pad) / step)))
-          placements.push({ sheet, row, from, count, showGroup })
-          at += count * step + pad; from += count
-          if (from < row.n) advance()
-        }
-      }
-      return { placements, sheet, end: at }
-    }
-    let flow = plan(END)
-    if (flow.sheet > 0 && flow.end < BODY_TOP + (END - BODY_TOP) * 0.52) {
-      const maxSheet = flow.sheet
-      // The overview headline may occupy most of its first sheet. Balance
-      // its continuation independently of the space used by that headline.
-      const keepFirst = maxSheet >= 2 && firstBodyTop > BODY_TOP + 400
-      const minLimit = Math.max(BODY_TOP + 400, keepFirst ? 0 : firstBodyTop + 96)
-      for (let limit = END - 30; limit >= minLimit; limit -= 30) {
-        const candidate = plan(limit, keepFirst ? END : limit)
-        if (candidate.sheet > maxSheet) break
-        flow = candidate
-        if (candidate.end >= limit - 45) break
-      }
-    }
-    // Once breaks are fixed, use the remaining room for legible line spacing
-    // and breathing room between rows, without stretching short sections.
-    const spacing = []
-    for (const item of flow.placements) {
-      if (!spacing[item.sheet]) spacing[item.sheet] = { groups: 0, lines: 0, rows: 0 }
-      const s = spacing[item.sheet]
-      s.groups += Number(item.showGroup); s.lines += item.count; s.rows++
-    }
-    spacing.forEach((s, i) => {
-      const free = END - (i ? BODY_TOP : firstBodyTop) - s.groups * 32
-      s.leading = Math.max(step, Math.min(25, Math.floor((free - s.rows * pad) / s.lines)))
-      s.padding = Math.max(pad, Math.min(17, Math.floor((free - s.lines * s.leading) / s.rows)))
-    })
-    let sheet = 0
-    for (const { sheet: nextSheet, row, from, count, showGroup } of flow.placements) {
-      while (sheet < nextSheet) { begin(true); sheet++ }
-      const { it, labels, values, narrative, valueX } = row
-      const { leading, padding } = spacing[nextSheet]
-      if (showGroup) groupTitle(it.group)
-      if (it.emphasis) box(M, y, CW, count * leading + padding, '#f8f6fb')
-      for (let j = 0; j < count; j++) {
-        const index = from + j, top = y + Math.floor(padding / 2) + j * leading
-        if (labels[index]) text(labels[index], M + 8, top, 15, narrative ? deep : mute, narrative || !!it.emphasis)
-        const v = values[narrative ? index - labels.length : index]
-        if (v) text(v.s, valueX, top, v.size, it.warning ? warning : v.size === 14 ? mute : ink, !!it.emphasis && v.size === 16)
-      }
-      y += count * leading + padding; box(M, y - 1, CW, 1, line)
-    }
-  }
-  const charts = data.sections.flatMap(part => part.charts || [])
   const overview = data.sections.find(part => part.number === '01')
-  if (!overview) drawChartSection(charts)
-  for (const part of data.sections) {
-    section = part
-    if (part === overview || part.items.length) {
-      begin()
-      if (part === overview) headline()
-      drawRows(part.items)
+  const firstSection = overview || data.sections.find(part => part.items.length)
+  const fullHeight = END - BODY_TOP
+  const atlas = planChartAtlas(ctx, font, data.sections.flatMap(part => part.charts || []),
+    data.sections.flatMap(part => part.dateCharts || []), CW, fullHeight)
+  function place(block) {
+    for (const command of block.commands) {
+      page.commands.push({ ...command, x: M + command.x, y: y + command.y })
     }
-    if (part === overview) drawChartSection(charts)
   }
+  if (firstSection) {
+    section = firstSection
+    begin()
+    if (overview) headline()
+    const bodyOptions = { width: CW, firstHeight: Math.max(0, END - y), pageHeight: fullHeight, firstTitle: firstSection.title }
+    let body = planCompactBody(ctx, font, data.sections, bodyOptions)
+    if (pages.length - 1 + body.length + atlas.length > 6) {
+      body = planCompactBody(ctx, font, data.sections, { ...bodyOptions, density: 0.92 })
+    }
+    for (const [i, block] of body.entries()) {
+      if (i) {
+        const continuation = body[i - 1].sections?.includes(block.title)
+        section = data.sections.find(part => part.title === block.title) || firstSection
+        begin(continuation)
+      }
+      page.sections = block.sections || [section.title]
+      place(block)
+    }
+  }
+  // Keep a continuous chart section after the opening sheet. Detail sheets
+  // are composed first so the body can use its full space across sections.
+  const remainingBody = pages.splice(1)
+  section = { title: '市场图表' }
+  for (const [i, chartPage] of atlas.entries()) {
+    begin(i > 0)
+    place(chartPage)
+  }
+  pages.push(...remainingBody)
+  const sheetCount = assignValuationSheets(pages)
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(data.generatedAt || '')
   const footer = date ? '估价日期  ' + date[1] + '年' + Number(date[2]) + '月' + Number(date[3]) + '日' : data.valuationSnapshot.target?.type === 'house' ? '' : '估价日期待确认'
-  pages.forEach((p, i) => {
+  pages.forEach(p => {
     page = p
     box(M, 1002, CW, 1, line)
     if (footer) text(footer, M, 1016, 13, mute)
     const notice = containsAi ? '含人工智能生成内容，仅供参考，请结合人工核实' : '估价结果仅供参考，请结合人工核实'
     text(notice, M + 221, 1016, 13, mute)
-    const counter = (i + 1) + ' / ' + pages.length
+    const counter = (p.sheet + 1) + ' / ' + sheetCount
     ctx.font = font(13, true, false)
     text(counter, W - M - Math.ceil(ctx.measureText(counter).width), 1016, 13, deep, true)
   })

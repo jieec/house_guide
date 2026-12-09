@@ -41,17 +41,16 @@ for (const type of ['house', 'community']) {
     const pages = buildPages(context(), doc)
     const charts = pages.filter(page => page.section === chartSection)
     assert.deepEqual(pages.map(page => page.section), [
-      doc.sections[0].title, chartSection, chartSection, chartSection, ...doc.sections.slice(1).map(section => section.title)
+      doc.sections[0].title, chartSection, chartSection
     ])
     assert.ok(labels(charts[0]).includes(comparison.title) && labels(charts[0]).includes(dates.title))
     for (const summary of ['出售挂牌价位', '出租挂牌价位']) {
       assert.ok(labels(charts[0]).includes(summary))
       assert.equal(charts.flatMap(labels).filter(label => label === summary).length, 1)
     }
-    for (const [i, series] of [asking, rents].entries()) {
-      assert.ok(labels(charts[i + 1]).includes(series.title))
-      assert.equal(charts[i + 1].commands.filter(command => command.role === 'bar').length, 24)
-    }
+    for (const series of [asking, rents]) assert.ok(labels(charts[1]).includes(series.title))
+    assert.equal(charts[1].commands.filter(command => command.role === 'bar').length, 48)
+    assert.deepEqual(pages[0].sections, doc.sections.map(s => s.title))
     const onlyText = buildPages(context(), report(type, [], []))
     assert.deepEqual(pages.filter(page => page.section !== chartSection).map(body), onlyText.map(body))
     assert.ok(charts.every(page => labels(page).every(label => !label.endsWith('原文。'))))
@@ -62,7 +61,9 @@ test('a document with only unplottable series never opens an empty chart section
   const invalid = { ...comparison, rows: [{ label: '无价格', value: null }] }
   const singlePoint = { ...dates, points: dates.points.slice(0, 1) }
   const doc = report('house', [invalid], [singlePoint])
-  assert.deepEqual(buildPages(context(), doc).map(page => page.section), doc.sections.map(section => section.title))
+  const pages = buildPages(context(), doc)
+  assert.deepEqual(pages.flatMap(page => page.sections), doc.sections.map(section => section.title))
+  assert.ok(pages.every(page => page.section !== chartSection))
 })
 
 test('a range overview on a fresh sheet is immediately followed by original observations', () => {

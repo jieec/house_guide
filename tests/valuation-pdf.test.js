@@ -38,6 +38,7 @@ function chartRecords(section) {
   return (section.charts || []).flatMap(chart => (chart.rows || chart.points).map(row =>
     readable([chart.title, chart.subtitle, row.label, row.detail, row.value + chart.unit].join(' '))))
 }
+function hasSection(page, title) { return page.section === title || page.sections?.includes(title) }
 function paintedText(pages) {
   return pages.flatMap(page => page.commands.filter(c => c.type === 'text').map(c => c.text)).join('')
 }
@@ -110,7 +111,7 @@ test('the PDF preserves the exact adopted total and keeps unadopted figures in t
   r.modelEstimate = { ...r.modelEstimate, unitPrice: 15900, totalPriceYuan: 1526400, priceRange: { low: 14800, high: 17200 } }
   const data = exporter.collect({ data: { valuationReport: r, area: 999, evalPer: 999999 } })
   const pages = layout.buildPages(measureContext(), data)
-  const detailPages = pages.filter(page => page.section === data.sections[1].title)
+  const detailPages = pages.filter(page => hasSection(page, data.sections[1].title))
   const details = readable(paintedText(detailPages))
   const adoptedRow = data.sections[1].items.find(item => readable(item.value) === '18951元/㎡')
   assert.ok(adoptedRow && readable(adoptedRow.note).includes('1819296元'), 'keep the exact adopted total beside its unit price in the original detail row')
@@ -306,7 +307,7 @@ test('every dynamically paginated page retains the demo label and long text rema
   r.summary = '房源的房屋性质为住宅。'.repeat(600) + '建筑面积为九十平方米。'
   const data = exporter.collect({ data: { valuationReport: r } })
   const pages = layout.buildPages(measureContext(), data)
-  assert.ok(pages.length > 6)
+  assert.ok(pages.length > 1 && new Set(pages.map(p => p.sheet)).size <= 6)
   assert.ok(pages.every(page => page.commands.some(command => command.type === 'text' && command.text === '演示数据 · 仅用于功能验证')))
   assert.ok(paintedText(pages).includes('建筑面积为九十平方米。'))
   for (const page of pages) for (const command of page.commands) {
@@ -480,12 +481,14 @@ test('typical valuation opens with four business sections followed by its suppor
   const data = exporter.collect({ data: withBudget(r) })
   const pages = layout.buildPages(measureContext(), data)
   const texts = pages.map(page => page.commands.filter(c => c.type === 'text').map(c => c.text).join(''))
-  assert.deepEqual([...new Set(pages.map(p => p.section))], [data.sections[0].title, '市场图表', ...data.sections.slice(1).map(s => s.title)])
+  assert.deepEqual([...new Set(pages.flatMap(p => p.sections || []))], data.sections.map(s => s.title))
+  assert.equal(pages[1].section, '市场图表')
+  assert.ok(pages.length <= 6)
   assert.deepEqual(data.sections.map(s => s.number), ['01', '02', '03', '04', '附录'])
   const first = readable(texts[0])
   for (const fact of ['样例路12号', '26000', '234.00万元', '25200元/㎡', '1.2位/户', '10年']) assert.ok(first.includes(fact), fact)
   checkHousePrices(pages[0], '234.00', '26000')
-  const sectionText = number => readable(paintedText(pages.filter(page => page.section === data.sections[number - 1].title)))
+  const sectionText = number => readable(paintedText(pages.filter(page => hasSection(page, data.sections[number - 1].title))))
   assert.ok(displaysChartPrice(pages, 25800, '元/㎡'))
   for (const fact of ['成交', '2026-11-10', '7天']) assert.ok(sectionText(2).includes(fact), fact)
   for (const use of ['刚需自住', '改善置换', '出租持有']) assert.ok(sectionText(3).includes(use))
@@ -520,11 +523,11 @@ test('every frozen market observation retains its full original appendix row alo
   const data = exporter.collect({ data: withBudget(report) })
   const appendix = data.sections.find(section => section.number === '附录')
   const pages = layout.buildPages(measureContext(), data)
-  assert.ok(pages.filter(page => page.section === appendix.title).length > 2)
+  assert.ok(pages.some(page => hasSection(page, appendix.title)))
   const rendered = paintedText(pages)
   const rows = appendix.items.map(item => readable([item.group, item.label, item.value, item.note].join(' ')))
   const chartRows = chartRecords(appendix)
-  const appendixPages = pages.filter(page => page.section === appendix.title)
+  const appendixPages = pages.filter(page => hasSection(page, appendix.title))
   const appendixText = readable(paintedText(appendixPages))
   assert.deepEqual(data.valuationSnapshot.evidence, evidence)
   assert.deepEqual(data.valuationSnapshot.modelEstimate, candidate)
@@ -588,7 +591,8 @@ test('the first chart sheet shows separate sale and monthly rent ranges while th
   for (const entry of ['出售挂牌价位', '24 条 · 元/㎡', '15,000', '16,725', '18,450', '出租挂牌价位', '24 条 · 元/㎡/月']) {
     assert.ok(labels.includes(entry), entry)
   }
-  assert.equal(labels.filter(label => label === '29.75').length, 3, 'an identical rent in every listing has the same minimum, median and maximum')
+  const rentStart = labels.indexOf('最低', labels.indexOf('出租挂牌价位'))
+  assert.deepEqual(labels.slice(rentStart, rentStart + 6), ['最低', '29.75', '中位数', '29.75', '最高', '29.75'])
   const details = doc.sections.find(section => section.number === '附录').items
   for (const group of ['出售挂牌', '出租挂牌']) {
     assert.equal(details.filter(row => row.group === group).length, 24)
@@ -620,7 +624,7 @@ test('first page explains the saved market price selection and never substitutes
   ], components: [{ kind: 'sale_deal', unitPrice: 13301, weight: .5 }, { kind: 'listing', unitPrice: 17079.1, weight: .5 }] }
   const first = b => {
     const doc = exporter.collect({ data: withBudget(fixture({ baseline: b })) })
-    return readable(paintedText(layout.buildPages(measureContext(), doc).filter(p => p.section === doc.sections[0].title)))
+    return readable(paintedText(layout.buildPages(measureContext(), doc).filter(p => hasSection(p, doc.sections[0].title))))
   }
   const selected = first(baseline)
   for (const part of ['24834', '17978', '70%', '30%']) assert.ok(selected.includes(part), part)
@@ -693,7 +697,7 @@ test('same-bedroom comparables and rent budget derive from their own evidence ca
   assert.ok(chart.rows.some(row => row.value === 20000) && chart.rows.some(row => row.value === 24500))
   assert.ok(!chart.rows.some(row => row.value === 50000))
   const pages = layout.buildPages(measureContext(), data)
-  const comparisonPageText = readable(paintedText(pages.filter(p => p.section === comparison.title)))
+  const comparisonPageText = readable(paintedText(pages.filter(p => hasSection(p, comparison.title))))
   assert.ok(paintedText(pages.filter(p => p.section === '市场图表')).includes(chart.title))
   for (const text of ['选取的比较实例', '同一楼栋同一梯户配比', '分档不同：朝向', '2026-11-01', '24500元/㎡']) {
     assert.ok(comparisonPageText.includes(text), text)
@@ -740,7 +744,7 @@ test('a numeric internal version or record number never erases matching market d
   const doc = exporter.collect({ data: withBudget(report) })
   const appendix = doc.sections.find(section => section.number === '附录')
   const pages = layout.buildPages(measureContext(), doc)
-  const text = readable(paintedText(pages.filter(page => page.section === appendix.title)))
+  const text = readable(paintedText(pages.filter(page => hasSection(page, appendix.title))))
   const record = appendix.items.find(item => item.label === '2026-11-10' && readable(item.value).includes('25800元/㎡'))
   assert.ok(record, 'the original dated transaction row remains in the appendix')
   assert.ok(text.includes('2026-11-10') && text.includes('25800元/㎡'), 'the printed market date and original unit price survive')

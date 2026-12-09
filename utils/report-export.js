@@ -163,7 +163,7 @@ function draw(page, data) {
           }))
           paths.push(path)
         }
-        resolve(paths)
+        resolve({ paths, sheets: data.valuationSnapshot ? pages.map(p => p.sheet) : undefined })
       } catch (e) {
         paths.forEach(path => wx.getFileSystemManager().unlink({ filePath: path, fail() {} }))
         reject(e)
@@ -191,8 +191,9 @@ async function exportReport(page) {
     const finance = inspectFinance(frozen)
     if (!finance.ready) throw new Error(finance.message || '请完成贷款和交易税费预算后再导出报告')
     const data = collect({ data: frozen })
-    paths = await draw(page, data)
-    const result = await pdf.generate(paths)
+    const drawing = await draw(page, data)
+    paths = drawing.paths
+    const result = await pdf.generate(paths, drawing.sheets)
     wx.hideLoading()
     await new Promise((resolve, reject) => wx.openDocument({ filePath: result.path, fileType: 'pdf', showMenu: true, success: resolve, fail: reject }))
     return { ok: true, path: result.path, valuationId: data.valuationId || '' }

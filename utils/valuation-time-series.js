@@ -13,9 +13,9 @@ function dayStamp(value) {
 }
 function medianOfSorted(values) {
   const mid = Math.floor(values.length / 2)
-  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2
+  return values.length % 2 ? values[mid] : values[mid - 1] + (values[mid] - values[mid - 1]) / 2
 }
-function dailySeries(records, series, sourceGroup, asOf, tier) {
+function groupDailyPrices(records, asOf) {
   const buckets = new Map()
   const end = dayStamp(asOf)
   let unplaced = 0
@@ -28,12 +28,15 @@ function dailySeries(records, series, sourceGroup, asOf, tier) {
     if (!buckets.has(x)) buckets.set(x, [])
     buckets.get(x).push(record.unitPrice)
   }
-  if (buckets.size < 2) return null
   const points = [...buckets.entries()].sort(([a], [b]) => a - b).map(([x, prices]) => ({
     x, label: new Date(x * 86400000).toISOString().slice(0, 10),
     value: medianOfSorted(prices.sort((a, b) => a - b)), count: prices.length
   }))
-  const used = unplaced ? '共收录 ' + records.length + ' 条，另 ' + unplaced + ' 条日期超出范围或不完整，详见明细' : ''
+  return { points, unplaced, count: records.length, hasCutoff: end !== null }
+}
+function dailySeries({ points, unplaced, count }, series, sourceGroup, tier) {
+  if (points.length < 2) return null
+  const used = unplaced ? '共收录 ' + count + ' 条，另 ' + unplaced + ' 条日期超出范围或不完整，详见明细' : ''
   return { kind: 'timeSeries', period: 'day', sourceGroup, title: series.title + '走势',
     unit: series.unit, tone: series.tone, points, subtitle: ['每个点为当日收录样本的中位数', tier, used].filter(Boolean).join(' · ') }
 }
@@ -67,4 +70,4 @@ function quarterlySaleSeries(trend, cleanScope, asOf) {
     title: '本小区各季度已收录成交中位单价', unit: '元/㎡', tone: 'sale', points,
     subtitle: [cleanScope, '季度成交统计 · ' + points.length + ' 个季度，共 ' + total + ' 笔普通成交'].filter(Boolean).join(' · ') }
 }
-module.exports = { dailySeries, quarterlySaleSeries, medianOfSorted }
+module.exports = { groupDailyPrices, dailySeries, quarterlySaleSeries, medianOfSorted }

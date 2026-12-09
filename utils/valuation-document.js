@@ -3,7 +3,7 @@
 const { customerTextFor, mainComparison, mentionsPeerPricing } = require('./valuation-customer-text.js')
 const { marketView, comparisonLabel, comparisonNote } = require('./valuation-market-view.js')
 const { READY_STATUSES, FIELD_LABELS } = require('./valuation-result.js')
-const { dailySeries, quarterlySaleSeries, medianOfSorted } = require('./valuation-time-series.js')
+const { groupDailyPrices, dailySeries, quarterlySaleSeries, medianOfSorted } = require('./valuation-time-series.js')
 const STATUS = { model_estimate: '已采用AI估价', needs_review: '估价待复核', rule_only: '按房产资料测算', insufficient_data: '资料不足，暂无法估价' }
 const SOURCE = { model: 'AI估价', rule: '按估价规则测算' }
 const KIND = { sale_deal: '普通成交', auction_deal: '法拍成交', listing: '出售挂牌', rent: '出租挂牌', community_reference: '小区均价', filing_reference: '备案参考' }
@@ -129,19 +129,39 @@ function homeIdentity(e, clean) {
     e.phase || e.comparisonAttributes?.phase].filter(Boolean).map(clean).filter(Boolean)
 }
 
+function appendixDateCharts(groups) {
+  const charts = []
+  for (const kinds of [['sale_deal', 'listing', 'auction_deal'], ['rent']]) {
+    const available = kinds.filter(kind => groups.get(kind)?.points.length)
+    if (!available.length) continue
+    const series = available.map(kind => ({ label: KIND[kind], tone: SERIES[kind].tone, points: groups.get(kind).points }))
+    const excluded = kinds.reduce((total, kind) => total + (groups.get(kind)?.excluded || 0), 0)
+    const label = available.length === 1 ? SERIES[available[0]].title :
+      available.includes('listing') ? '成交与出售挂牌单价' : '普通与法拍成交单价'
+    charts.push({ title: label + '（按日期）', unit: SERIES[kinds[0]].unit, series,
+      subtitle: ['每柱为当日同类收录记录的中位数', excluded && '另有 ' + excluded + ' 条因单价或日期无效、或晚于估价日未计入'].filter(Boolean).join(' · ') })
+  }
+  return charts
+}
+
 // A date shared by an entire series belongs in its caption. A missing date
 // on even one row means the remaining dates must stay attached to each record.
 function observationCharts(evidence, clean, asOf) {
   const charts = []
+  const dateGroups = new Map()
   for (const [kind, series] of Object.entries(SERIES)) {
-    const records = evidence.filter(e => e.kind === kind && canPlotRecord(e))
+    const all = evidence.filter(e => e.kind === kind)
+    if (!all.length) continue
+    const records = all.filter(canPlotRecord)
       .sort((a, b) => a.unitPrice - b.unitPrice)
+    const daily = groupDailyPrices(records, asOf)
+    if (daily.hasCutoff) dateGroups.set(kind, { points: daily.points, excluded: all.length - records.length + daily.unplaced })
     if (!records.length) continue
     const date = e => clean(e.date)
     const commonDate = date(records[0]) && records.every(e => date(e) === date(records[0])) ? date(records[0]) : ''
     const tier = comparisonLabel(records[0])
     const commonTier = tier && records.every(e => comparisonLabel(e) === tier) ? tier : ''
-    const byDate = dailySeries(records, series, KIND[kind], asOf, commonTier)
+    const byDate = dailySeries(daily, series, KIND[kind], commonTier)
     if (byDate) {
       charts.push(byDate)
       continue
@@ -169,7 +189,7 @@ function observationCharts(evidence, clean, asOf) {
     charts.push({ kind: 'observations', sourceGroup: KIND[kind], ...series, rows, median,
       subtitle: join([commonDate && '记录日期 ' + commonDate, commonTier, '按单价由低到高排列']) })
   }
-  return charts
+  return { charts, dateCharts: appendixDateCharts(dateGroups) }
 }
 
 function priceComparison(adoptedUnit, adoptedTotal, target, samples, clean, projectReference) {
@@ -478,14 +498,14 @@ function collectValuation(d, finance) {
     row('如何使用这份预算', '价格资料日期', updated || '未记录'),
     row('如何使用这份预算', '签约前确认', '贷款以银行审批为准，实际税费以申报核定为准。合同中请写清税费承担方和交付条件。'))
   const detail = valuationDetails(r)
-  const observations = observationCharts(evidence, chartText, asOfDay)
+  const { charts: observations, dateCharts } = observationCharts(evidence, chartText, asOfDay)
   if (hasFactorProfile) detail.push(...factorDetails)
   const sections = [
     { number: '01', title: '估价结论与房产概况', items: overview },
     { number: '02', title: '估价结果', heading: '价格分析与可比房源', items: prices, charts: [comparisonChart, quarterly].filter(Boolean) },
     { number: '03', title: house ? '购置用途分析' : '购置建议与核验事项', items: advice },
     { number: '04', title: '贷款测算与交易税费', items: budget },
-    ...(detail.length || observations.length ? [{ number: '附录', title: '市场参考明细', items: detail, charts: observations }] : [])
+    ...(detail.length || observations.length ? [{ number: '附录', title: '市场参考明细', items: detail, charts: observations, dateCharts }] : [])
   ]
   // Only this customer-facing projection is cleaned. The archived valuation,
   // including every original ID and AI response, stays available for review.
