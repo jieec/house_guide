@@ -1,6 +1,7 @@
 // A4 canvas coordinates. Content is measured before pagination so long comments
 // and historical reports retain a legible type size.
 const { planValuationChart } = require('./valuation-chart-layout.js')
+const { planRangeOverview } = require('./valuation-chart-summary.js')
 const W = 750, H = 1061, M = 42, CW = W - M * 2, END = 990, BODY_TOP = 112
 const ink = '#252335', deep = '#392f54', mute = '#625c71', line = '#ddd9e3'
 const tint = '#f2eff7', warning = '#784915', cautionBg = '#fbf4e8'
@@ -49,8 +50,8 @@ function valuationPages(ctx, data, font) {
       text('AI生成', W - M - 56, 28, 15, warning, true)
     }
     box(M, 54, CW, 1, line)
-    text(section.number, M, 73, 22, mute, true)
-    const headingX = section.number === '附录' ? M + 64 : M + 47
+    if (section.number) text(section.number, M, 73, 22, mute, true)
+    const headingX = section.number === '附录' ? M + 64 : section.number ? M + 47 : M
     text((section.heading || section.title) + (continued ? '（续）' : ''), headingX, 68, 29, deep, true)
     y = BODY_TOP
   }
@@ -162,15 +163,32 @@ function valuationPages(ctx, data, font) {
     text(title, M + 8, y + 7, 16, deep, true)
     y += 32
   }
-  function drawCharts(charts) {
-    for (const chart of charts) {
-      for (const block of planValuationChart(ctx, font, chart, CW, END - BODY_TOP)) {
-        if (y > BODY_TOP && y + block.height > END) begin(true)
-        for (const command of block.commands) {
-          page.commands.push({ ...command, x: M + command.x, y: y + command.y })
-        }
-        y += block.height + 8
+  function drawChartSection(charts) {
+    section = { title: '市场图表' }
+    const fullHeight = END - BODY_TOP
+    let started = false, overviewConsidered = false
+    function draw(block) {
+      if (!started) { begin(); started = true }
+      else if (y + block.height > END) begin(true)
+      for (const command of block.commands) {
+        page.commands.push({ ...command, x: M + command.x, y: y + command.y })
       }
+      y += block.height + 8
+    }
+    for (const chart of charts) {
+      let available = fullHeight
+      if (!overviewConsidered && chart.kind === 'observations' && chart.rows?.length >= 8 && Number.isFinite(chart.median)) {
+        overviewConsidered = true
+        const overview = planRangeOverview(ctx, font, charts, CW)
+        if (overview) {
+          const startsSheet = !started || y + overview.height > END
+          draw(overview)
+          // When the summary starts a sheet, follow it with actual observations.
+          // The chart planner retains one price scale when splitting a long list.
+          if (startsSheet) available = END - y
+        }
+      }
+      for (const block of planValuationChart(ctx, font, chart, CW, available)) draw(block)
     }
   }
   function drawRows(items) {
@@ -210,8 +228,8 @@ function valuationPages(ctx, data, font) {
     let flow = plan(END)
     if (flow.sheet > 0 && flow.end < BODY_TOP + (END - BODY_TOP) * 0.52) {
       const maxSheet = flow.sheet
-      // A tall chart can leave only a few rows on sheet one. Balance the two
-      // following text sheets independently of the chart's occupied space.
+      // The overview headline may occupy most of its first sheet. Balance
+      // its continuation independently of the space used by that headline.
       const keepFirst = maxSheet >= 2 && firstBodyTop > BODY_TOP + 400
       const minLimit = Math.max(BODY_TOP + 400, keepFirst ? 0 : firstBodyTop + 96)
       for (let limit = END - 30; limit >= minLimit; limit -= 30) {
@@ -250,21 +268,17 @@ function valuationPages(ctx, data, font) {
       y += count * leading + padding; box(M, y - 1, CW, 1, line)
     }
   }
-  for (section of data.sections) {
-    begin()
-    if (section.number === '01') headline()
-    const charts = new Map((section.charts || []).map(chart => [chart.sourceGroup, chart]))
-    let start = 0
-    section.items.forEach((item, index) => {
-      const chart = charts.get(item.group)
-      if (!chart) return
-      drawRows(section.items.slice(start, index))
-      drawCharts([chart])
-      charts.delete(item.group)
-      start = index
-    })
-    drawRows(section.items.slice(start))
-    drawCharts(charts.values())
+  const charts = data.sections.flatMap(part => part.charts || [])
+  const overview = data.sections.find(part => part.number === '01')
+  if (!overview) drawChartSection(charts)
+  for (const part of data.sections) {
+    section = part
+    if (part === overview || part.items.length) {
+      begin()
+      if (part === overview) headline()
+      drawRows(part.items)
+    }
+    if (part === overview) drawChartSection(charts)
   }
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(data.generatedAt || '')
   const footer = date ? '估价日期  ' + date[1] + '年' + Number(date[2]) + '月' + Number(date[3]) + '日' : data.valuationSnapshot.target?.type === 'house' ? '' : '估价日期待确认'

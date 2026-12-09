@@ -49,15 +49,20 @@ function timeSeries(chart, width, maxHeight, measure, wrap) {
   const metaWidth = measure(meta, 14)
   const inset = 16, surface = '#fafafc', grid = '#e4e3e9'
   const titles = wrap(chart.title, width - metaWidth - inset * 2 - 20, 21, true)
-  const subtitles = wrap(chart.subtitle, width - inset * 2, 14)
+  const equalDates = chart.period === 'day' && points.length <= 4
+  const caption = [chart.subtitle, equalDates && '横轴按有记录的日期等距排列'].filter(Boolean).join(' · ')
+  const subtitles = wrap(caption, width - inset * 2, 14)
   const subY = 13 + Math.max(1, titles.length) * 27
   const plotTop = subY + subtitles.length * 18 + 17
   const plotHeight = Math.min(114, maxHeight - plotTop - 88)
   if (plotHeight < 50) return []
   const bottom = plotTop + plotHeight
   const left = Math.max(...ticks.map(value => measure(numberText(value), 12))) + inset + 13
-  const right = width - inset - 32
-  const px = p => left + (p.x - first.x) / (last.x - first.x) * (right - left)
+  const right = width - inset - (equalDates ? 0 : 32)
+  const slot = Math.min(118, (right - left) / points.length)
+  const px = equalDates
+    ? p => (left + right) / 2 + (points.indexOf(p) - (points.length - 1) / 2) * slot
+    : p => left + (p.x - first.x) / (last.x - first.x) * (right - left)
   const py = value => bottom - (value - ymin) / (ymax - ymin) * plotHeight
   const commands = []
   const text = (s, x, y, size, fill = muted, bold = false) =>
@@ -83,11 +88,12 @@ function timeSeries(chart, width, maxHeight, measure, wrap) {
   const ring = radius >= 4 ? { stroke: surface, lineWidth: 1.5 } : {}
   for (const p of points) commands.push({ type: 'dot', x: px(p), y: py(p.value), radius, fill: color, ...ring })
 
-  // Sparse series can carry the exact price at each point and date/count
-  // immediately below the axis. Shift date labels slightly into free space.
+  // On a narrow card a two-line year/month-day still identifies each date.
+  const splitDates = equalDates && points.some(p => measure(p.label, 13) + 8 > slot)
   const labels = points.length <= 4 ? points.map(p => {
-    const w = Math.max(measure(p.label, 13), measure(p.count + ' 笔', 12))
-    return { p, w, x: clamp(px(p) - w / 2, inset, width - inset - w) }
+    const display = splitDates ? [p.label.slice(0, 4), p.label.slice(5)] : [p.label]
+    const w = Math.max(...display.map(s => measure(s, 13)), equalDates ? 0 : measure(p.count + ' 笔', 12))
+    return { p, display, w, x: clamp(px(p) - w / 2, inset, width - inset - w) }
   }) : []
   for (let i = labels.length - 2; i >= 0; i--) labels[i].x = Math.min(labels[i].x, labels[i+1].x - labels[i].w - 9)
   let inline = labels.length > 0 && labels.every(l => l.x >= inset && Math.abs(l.x + l.w / 2 - px(l.p)) <= Math.min(32, l.w * .46))
@@ -98,11 +104,18 @@ function timeSeries(chart, width, maxHeight, measure, wrap) {
     const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
     const marks = points.map(p => ({ x: px(p) - 6, y: py(p.value) - 6, w: 12, h: 12 }))
     for (let i = 0; i < points.length; i++) {
-      const p = points[i], value = numberText(p.value), w = measure(value, 16, true) + 10
+      const p = points[i], value = numberText(p.value)
+      const priceWidth = measure(value, 16, true)
+      const count = equalDates ? p.count + ' 笔' : ''
+      const countWidth = count ? measure(count, 12) : 0
+      const stackCount = count && priceWidth + countWidth + 22 > slot
+      const w = (stackCount ? Math.max(priceWidth, countWidth) : priceWidth + (count ? countWidth + 7 : 0)) + 10
+      const h = stackCount ? 36 : 21
       const trough = i > 0 && i < points.length - 1 && p.value <= points[i-1].value && p.value <= points[i+1].value
-      const above = py(p.value) - 29, below = py(p.value) + 8
+      const above = py(p.value) - h - 8, below = py(p.value) + 8
       const x = clamp(px(p) - w / 2, left, width - inset - w)
-      const positions = (trough ? [below, above] : [above, below]).map(y => ({ x, y, w, h: 21, value }))
+      const positions = (trough ? [below, above] : [above, below]).map(y =>
+        ({ x, y, w, h, value, count, countX: stackCount ? x + 5 : x + 12 + priceWidth, countY: y + (stackCount ? 20 : 4) }))
       const position = positions.find(b => b.y >= plotTop - 4 && b.y + b.h < bottom &&
         ![...marks, ...prices].some(a => overlap(a, b)))
       if (!position) { inline = false; break }
@@ -115,16 +128,16 @@ function timeSeries(chart, width, maxHeight, measure, wrap) {
     for (const tag of prices) {
       rect(tag.x, tag.y, tag.w, tag.h, surface, 5)
       text(tag.value, tag.x + 5, tag.y + 1, 16, color, true)
+      if (tag.count) text(tag.count, tag.countX, tag.countY, 12)
     }
-    for (const {p, x, w} of labels) {
+    for (const {p, x, w, display} of labels) {
       rect(px(p), bottom + 1, 1, 4, '#aaa4b3')
-      centerText(p.label, x + w / 2, bottom + 10, 13, ink)
-      centerText(p.count + ' 笔', x + w / 2, bottom + 29, 12, muted)
+      display.forEach((s, i) => centerText(s, x + w / 2, bottom + 10 + i * 17, 13, ink))
+      if (!equalDates) centerText(p.count + ' 笔', x + w / 2, bottom + 29, 12, muted)
     }
-    height = bottom + 55
+    height = bottom + (equalDates && !splitDates ? 38 : 55)
   } else {
-    // In a crowded series the axis retains chronological spacing; selected
-    // full readings move into a separate strip to avoid overlapping labels.
+    // If point labels collide, selected full readings move into a separate strip.
     const shortDate = p => chart.period === 'day' && first.label.slice(0, 4) === last.label.slice(0, 4) ? p.label.slice(5) : p.label
     function tickLabel(p) {
       const label = shortDate(p), w = measure(label, 12)
@@ -241,6 +254,18 @@ function planValuationChart(ctx, font, chart, width, maxHeight) {
     }
   })
 
+  // Keep a short last group on the same sheet when 1–2px less padding
+  // suffices. Wrapped labels retain their full text height on every sheet.
+  if (compact && segments.reduce((sum, item) => sum + item.height, 0) > available) {
+    for (const rowHeight of [27, 26]) {
+      const heights = segments.map(item => Math.max(rowHeight, item.lines.length * lineHeight + rowPadding))
+      if (heights.reduce((sum, h) => sum + h, 0) <= available) {
+        segments.forEach((item, i) => { item.height = heights[i] })
+        break
+      }
+    }
+  }
+
   function render(items) {
     const commands = []
     const text = (label, x, y, size, color = muted, bold = false) =>
@@ -329,4 +354,4 @@ function planValuationChart(ctx, font, chart, width, maxHeight) {
   return chunks
 }
 
-module.exports = { planValuationChart }
+module.exports = { planValuationChart, numberText, palette }

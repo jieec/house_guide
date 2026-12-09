@@ -42,7 +42,7 @@ function paintedText(pages) {
   return pages.flatMap(page => page.commands.filter(c => c.type === 'text').map(c => c.text)).join('')
 }
 function displaysChartPrice(pages, value, unit) {
-  return pages.some(page => {
+  return pages.filter(page => page.section === '市场图表').some(page => {
     const labels = page.commands.filter(c => c.type === 'text').map(c => readable(c.text))
     return labels.includes(String(value)) && labels.some(label => label.endsWith(unit))
   })
@@ -92,9 +92,8 @@ test('only the adopted rule price reaches the house PDF when there is an unappro
   assert.equal(data.valuationSummary.unitPrice, '25000')
   assert.equal(data.valuationSummary.totalPrice, '2250000 元')
   const pages = layout.buildPages(measureContext(), data)
-  const pricePages = pages.filter(p => p.section === data.sections[1].title)
   checkHousePrices(pages[0], '225.00', '25000')
-  assert.ok(displaysChartPrice(pricePages, 25000, '元/㎡'))
+  assert.ok(displaysChartPrice(pages, 25000, '元/㎡'))
   assert.ok(data.sections[1].items.some(item => readable(item.value).includes('25000元/㎡') && readable(item.note).includes('2250000元')),
     'the original adopted-price row accompanies the comparison chart')
   assert.doesNotMatch(readable(paintedText(pages)), /26000|27000|AI参考区间/)
@@ -115,7 +114,7 @@ test('the PDF preserves the exact adopted total and keeps unadopted figures in t
   const details = readable(paintedText(detailPages))
   const adoptedRow = data.sections[1].items.find(item => readable(item.value) === '18951元/㎡')
   assert.ok(adoptedRow && readable(adoptedRow.note).includes('1819296元'), 'keep the exact adopted total beside its unit price in the original detail row')
-  assert.ok(details.includes('1819296元') && details.includes('18951元/㎡') && displaysChartPrice(detailPages, 18951, '元/㎡'), 'print the detail and the graph')
+  assert.ok(details.includes('1819296元') && details.includes('18951元/㎡') && displaysChartPrice(pages, 18951, '元/㎡'), 'print the detail and the graph')
   const rendered = readable(paintedText(pages))
   assert.doesNotMatch(rendered, /1526400|15900|14800|17200|999999/)
   noPendingLabels(rendered)
@@ -481,13 +480,13 @@ test('typical valuation opens with four business sections followed by its suppor
   const data = exporter.collect({ data: withBudget(r) })
   const pages = layout.buildPages(measureContext(), data)
   const texts = pages.map(page => page.commands.filter(c => c.type === 'text').map(c => c.text).join(''))
-  assert.deepEqual([...new Set(pages.map(p => p.section))], data.sections.map(s => s.title))
+  assert.deepEqual([...new Set(pages.map(p => p.section))], [data.sections[0].title, '市场图表', ...data.sections.slice(1).map(s => s.title)])
   assert.deepEqual(data.sections.map(s => s.number), ['01', '02', '03', '04', '附录'])
   const first = readable(texts[0])
   for (const fact of ['样例路12号', '26000', '234.00万元', '25200元/㎡', '1.2位/户', '10年']) assert.ok(first.includes(fact), fact)
   checkHousePrices(pages[0], '234.00', '26000')
   const sectionText = number => readable(paintedText(pages.filter(page => page.section === data.sections[number - 1].title)))
-  assert.ok(displaysChartPrice(pages.filter(p => p.section === data.sections[1].title), 25800, '元/㎡'))
+  assert.ok(displaysChartPrice(pages, 25800, '元/㎡'))
   for (const fact of ['成交', '2026-11-10', '7天']) assert.ok(sectionText(2).includes(fact), fact)
   for (const use of ['刚需自住', '改善置换', '出租持有']) assert.ok(sectionText(3).includes(use))
   for (const fact of ['预算总价', '贷款本金', '契税', '增值税及附加', '三项税费合计', '0元']) assert.ok(sectionText(4).includes(fact), fact)
@@ -537,7 +536,7 @@ test('every frozen market observation retains its full original appendix row alo
     assert.ok(appendixText.includes(rate), 'the original per-record price and unit are printed for ' + item.id)
     if (['sale_deal', 'auction_deal', 'listing', 'rent'].includes(item.kind)) {
       assert.equal(chartRows.filter(isThisRecord).length, 1, 'separate plotted observation for ' + item.id)
-      assert.ok(displaysChartPrice(appendixPages, item.unitPrice, unit), 'value on a chart for ' + item.id)
+      assert.ok(displaysChartPrice(pages, item.unitPrice, unit), 'value on a chart for ' + item.id)
     }
   }
   const firstRecord = rows.find(row => row.includes('20000元/㎡') && row.includes('120㎡'))
@@ -574,6 +573,26 @@ test('listing and rental chart medians use only their own priced observations', 
   assert.match(text, /中位数.{0,10}20000/)
   assert.match(text, /中位数.{0,10}49\.13/)
   assert.equal(doc.valuationSnapshot.market.listingMedian, 18000)
+})
+
+test('the first chart sheet shows separate sale and monthly rent ranges while the appendix retains every quote', () => {
+  const evidence = ['listing', 'rent'].flatMap(kind =>
+    Array.from({ length: 24 }, (_, i) => ({
+      id: kind + i, kind, unitPrice: kind === 'listing' ? 15000 + i * 150 : 29.75,
+      areaSqm: 70 + i, date: '2026-08-24'
+    })))
+  const doc = exporter.collect({ data: withBudget(fixture({ evidence })) })
+  const pages = layout.buildPages(measureContext(), doc)
+  const overview = pages.find(page => page.section === '市场图表')
+  const labels = overview.commands.filter(cmd => cmd.type === 'text').map(cmd => cmd.text)
+  for (const entry of ['出售挂牌价位', '24 条 · 元/㎡', '15,000', '16,725', '18,450', '出租挂牌价位', '24 条 · 元/㎡/月']) {
+    assert.ok(labels.includes(entry), entry)
+  }
+  assert.equal(labels.filter(label => label === '29.75').length, 3, 'an identical rent in every listing has the same minimum, median and maximum')
+  const details = doc.sections.find(section => section.number === '附录').items
+  for (const group of ['出售挂牌', '出租挂牌']) {
+    assert.equal(details.filter(row => row.group === group).length, 24)
+  }
 })
 
 test('a historical report without evidence, model or sources creates no empty appendix', () => {
@@ -673,8 +692,10 @@ test('same-bedroom comparables and rent budget derive from their own evidence ca
   const chart = comparison.charts.find(c => c.kind === 'comparison')
   assert.ok(chart.rows.some(row => row.value === 20000) && chart.rows.some(row => row.value === 24500))
   assert.ok(!chart.rows.some(row => row.value === 50000))
-  const comparisonPageText = readable(paintedText(layout.buildPages(measureContext(), data).filter(p => p.section === comparison.title)))
-  for (const text of [chart.title, '选取的比较实例', '同一楼栋同一梯户配比', '分档不同：朝向', '2026-11-01', '24500元/㎡']) {
+  const pages = layout.buildPages(measureContext(), data)
+  const comparisonPageText = readable(paintedText(pages.filter(p => p.section === comparison.title)))
+  assert.ok(paintedText(pages.filter(p => p.section === '市场图表')).includes(chart.title))
+  for (const text of ['选取的比较实例', '同一楼栋同一梯户配比', '分档不同：朝向', '2026-11-01', '24500元/㎡']) {
     assert.ok(comparisonPageText.includes(text), text)
   }
   assert.ok(examples.includes('24500元/㎡'))
@@ -718,11 +739,12 @@ test('a numeric internal version or record number never erases matching market d
   report.evidence[0].sourceRecordId = '25800'
   const doc = exporter.collect({ data: withBudget(report) })
   const appendix = doc.sections.find(section => section.number === '附录')
-  const text = readable(paintedText(layout.buildPages(measureContext(), doc).filter(page => page.section === appendix.title)))
+  const pages = layout.buildPages(measureContext(), doc)
+  const text = readable(paintedText(pages.filter(page => page.section === appendix.title)))
   const record = appendix.items.find(item => item.label === '2026-11-10' && readable(item.value).includes('25800元/㎡'))
   assert.ok(record, 'the original dated transaction row remains in the appendix')
   assert.ok(text.includes('2026-11-10') && text.includes('25800元/㎡'), 'the printed market date and original unit price survive')
-  assert.ok(displaysChartPrice(layout.buildPages(measureContext(), doc).filter(p => p.section === appendix.title), 25800, '元/㎡'), 'the original transaction price and unit remain on the same chart page')
+  assert.ok(displaysChartPrice(pages, 25800, '元/㎡'), 'the original transaction price and unit remain on the same chart page')
 })
 
 test('a conflicting historic model area bracket yields to the recorded comparable size and its limitation', () => {

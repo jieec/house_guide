@@ -56,12 +56,34 @@ test('a long observation label flows across pages and counts its price only once
   assert.equal(chunks.flatMap(allText).filter(s => /^[比较]+$/.test(s)).join(''), label)
 })
 
+test('a 24-row rent block uses slightly tighter rows beside a summary if this avoids a continuation', () => {
+  const rows = Array.from({ length: 24 }, (_, i) => ({ label: '房源' + (i + 1), value: 30 + i, tone: 'rent' }))
+  const chart = { title: '租赁挂牌', median: 41.5, unit: '元/㎡/月', kind: 'observations', rows }
+  const [normal] = planValuationChart(context(), font, chart, width, 900)
+  const gap = chunk => {
+    const bars = chunk.commands.filter(c => c.role === 'bar')
+    return bars[1].y - bars[0].y
+  }
+  assert.equal(gap(normal), 28)
+  for (const delta of [1, 2]) {
+    const limit = normal.height - rows.length * delta
+    const chunks = planValuationChart(context(), font, chart, width, limit)
+    assert.equal(chunks.length, 1)
+    assert.equal(chunks[0].height, limit)
+    assert.equal(gap(chunks[0]), 28 - delta)
+    assert.equal(chunks[0].commands.filter(c => c.role === 'bar').length, 24)
+  }
+  const split = planValuationChart(context(), font, chart, width, normal.height - rows.length * 2 - 1)
+  assert.ok(split.length > 1)
+  assert.equal(gap(split[0]), 28)
+})
+
 function observedDay(day, price) {
   const label = '2026-07-' + day
   return { label, x: Date.parse(label + 'T00:00:00Z') / 86400000, count: 1, value: price }
 }
 
-test('July sales use chronological day spacing, with each full date, price and count legible', () => {
+test('July sales occupy equal chronological slots, with each full date, price and count legible', () => {
   const points = [observedDay(29, 13301), observedDay(30, 14019), observedDay(21, 14297)]
   const chart = { kind: 'timeSeries', period: 'day', title: '普通成交单价', unit: '元/㎡', points }
   const ctx = context()
@@ -71,7 +93,8 @@ test('July sales use chronological day spacing, with each full date, price and c
   const dots = block.commands.filter(c => c.type === 'dot')
   assert.equal(lines.length, 2)
   assert.equal(dots.length, 3)
-  assert.ok(Math.abs(lines[0].dx / lines[1].dx - 8) < 1e-9)
+  assert.ok(Math.abs(lines[0].dx - lines[1].dx) < 1e-9)
+  assert.match(allText(block).join(''), /横轴按有记录的日期等距排列/)
   assert.ok(dots[1].y > dots[2].y && dots[2].y > dots[0].y)
   assert.ok(dots[1].y - dots[0].y < 40, 'ordinary observed swings must not span the whole plot')
   for (const label of ['2026-07-21', '14,297', '2026-07-29', '13,301', '2026-07-30', '14,019'])
@@ -104,6 +127,8 @@ test('unobserved quarters break the line, with no extra markers or placeholder z
   const lines = block.commands.filter(c => c.type === 'line')
   assert.equal(dots.length, 3)
   assert.equal(lines.length, 1)
+  assert.ok(Math.abs((dots[1].x - dots[0].x) / (dots[2].x - dots[1].x) - 2) < 1e-9)
+  assert.doesNotMatch(allText(block).join(''), /等距排列/)
   assert.equal(lines[0].x, dots[1].x)
   assert.equal(lines[0].x + lines[0].dx, dots[2].x)
   assert.ok(allText(block).includes('8 笔  ·  元/㎡'))
@@ -127,4 +152,16 @@ test('a dense series draws every observed day and keeps its printed date ticks a
   dates.slice(1).forEach((tick, i) => assert.ok(tick.x > dates[i].x + ctx.measureText(dates[i].text).width))
   for (const label of ['期初  2026-01-01', '最低  2026-01-31', '最高  2026-03-12', '最近  2026-04-10'])
     assert.ok(allText(block).includes(label))
+})
+
+test('five irregular daily observations use elapsed calendar time on their axis', () => {
+  const days = [1, 2, 5, 13, 25]
+  const points = days.map(day => observedDay(String(day).padStart(2, '0'), 13000 + day * 100))
+  const [block] = planValuationChart(context(), font, { kind: 'timeSeries', period: 'day', title: '成交单价', unit: '元/㎡', points }, width, 878)
+  const dots = block.commands.filter(c => c.type === 'dot')
+  const firstGap = dots[1].x - dots[0].x
+  for (let i = 1; i < dots.length; i++) {
+    assert.ok(Math.abs((dots[i].x - dots[i-1].x) / firstGap - (days[i] - days[i-1])) < 1e-9)
+  }
+  assert.doesNotMatch(allText(block).join(''), /等距排列/)
 })
