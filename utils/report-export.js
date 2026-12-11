@@ -1,5 +1,5 @@
 const pdf = require('./pdf.js')
-const { mentionsPeerPricing } = require('./valuation-customer-text.js')
+const { mentionsPeerPricing, investorText } = require('./valuation-customer-text.js')
 
 function value(v) {
   if (v === undefined || v === null || v === '') return '暂无数据'
@@ -9,19 +9,23 @@ function value(v) {
 }
 
 function publicItem(item) {
-  return item && ![item.key, item.group, item.name, item.label, value(item.value)].some(mentionsPeerPricing)
+  if (!item || [item.key, item.group, item.name, item.label, value(item.value)].some(mentionsPeerPricing)) return false
+  // Legacy rows do not record an adoption decision. A price explicitly marked
+  // as a candidate cannot be published simply by stripping its status label.
+  const heading = [item.key, item.group, item.name, item.label].filter(Boolean).join(' ')
+  const provisional = /候选|备选估价|待(?:人工)?(?:复核|审核|核价)|暂估.*待确认|未(?:予)?采用/
+  return !provisional.test(heading) && !(/估价|估值|参考价|model/i.test(heading) && provisional.test(item.note || ''))
 }
 function lineItems(items) {
   return (items || []).filter(publicItem).map(item => ({
-    label: item.label || item.name || '项目',
-    value: value(item.value !== undefined ? item.value : item),
-    note: mentionsPeerPricing(item.note) ? '' : item.note || '',
-    emphasis: !!item.emphasis,
-    detail: !!item.detail,
-    warning: !!item.warning,
-    highlight: !!item.highlight,
-    group: item.group || ''
-  }))
+    label: investorText(item.label || item.name || '项目'),
+    value: investorText(value(item.value !== undefined ? item.value : item)),
+    note: mentionsPeerPricing(item.note) ? '' : investorText(item.note || ''),
+    key: item.key, amount: item.amount,
+    emphasis: !!item.emphasis, detail: !!item.detail,
+    warning: !!item.warning, highlight: !!item.highlight,
+    group: investorText(item.group || '')
+  })).filter(item => item.label && item.value)
 }
 
 const { collectValuation: buildValuation, READY_STATUSES } = require('./valuation-document.js')
@@ -48,8 +52,8 @@ function collect(page) {
   const current = { ...savedBasic, ...savedAnalysis, ...savedConclusion, ...savedFinance, ...d }
   const report = d.report || {}
   const selected = d.selectedCommunity || {}
-  const missing = (report.missing || []).filter(item => !mentionsPeerPricing(item))
-  const chart = (report.prices || []).filter(publicItem).map(item => ({ ...item, note: mentionsPeerPricing(item.note) ? '' : item.note }))
+  const missing = (report.missing || []).filter(item => !mentionsPeerPricing(item)).map(item => investorText(value(item))).filter(Boolean)
+  const chart = lineItems(report.prices)
   const basic = report.basic && report.basic.length ? report.basic : legacyRows({ ...savedBasic, ...selected, ...d.form }, {
     communityName: '小区名称', areaRank: '区域', traffic: '交通', school: '周边学校',
     area: '面积（㎡）', age: '房龄（年）', avgPrice: '小区均价', recentDealPrice: '近期价格参考', recentDealVolume: '近期记录数', historyPrice: '历史价格参考', historyDealCount: '历史记录数'
@@ -89,7 +93,7 @@ function collect(page) {
     })
     
     // 计算公式
-    if (tool.formula) {
+    if (tool.formula && !/估价|估值|评估价|参考价|基准价|指导价|成交价预测/.test(tool.label)) {
       toolItems.push({ label: '计算公式', value: tool.formula, group: tool.label, detail: true, highlight: true })
     }
     
@@ -122,15 +126,15 @@ function collect(page) {
     missing,
     summary: {
       investmentScore: report.advice && report.advice.investment ? report.advice.investment.totalScore : '',
-      investmentLevel: report.advice && report.advice.investment ? report.advice.investment.level : '暂无结论',
+      investmentLevel: report.advice && report.advice.investment ? investorText(report.advice.investment.level) : '暂无结论',
       selfuseScore: report.advice && report.advice.selfuse ? report.advice.selfuse.totalScore : '',
-      selfuseLevel: report.advice && report.advice.selfuse ? report.advice.selfuse.level : '暂无结论',
-      dataStatus: missing.length ? '部分数据待核实' : '数据完整'
+      selfuseLevel: report.advice && report.advice.selfuse ? investorText(report.advice.selfuse.level) : '暂无结论',
+      dataStatus: missing.length ? '部分资料未载明' : '数据完整'
     },
     sections: [
       { number: '01', title: '基本信息', items: lineItems(basic).concat(lineItems([{ label: '交通配套', value: report.traffic }, { label: '教育配套', value: report.schools }])) },
       { number: '02', title: '价值分析', items: lineItems(prices).concat(lineItems(report.priceDetails || []).map(item => ({ ...item, detail: true }))) },
-      { number: '03', title: '购置建议', items: lineItems(advice).concat(lineItems(policyItems)).concat(missing.length ? [{ label: '待核实数据', value: missing.join('、'), warning: true }] : []) },
+      { number: '03', title: '购置建议', items: lineItems(advice).concat(lineItems(policyItems)) },
       { number: '04', title: '工具使用与测算', items: lineItems(toolItems) }
     ]
   }

@@ -176,7 +176,7 @@ test('the page retains the model candidate while the PDF presents the adopted pr
 test('AI disclosure follows the content printed on each exported page', () => {
   for (const [type, status, source, hasAi] of [
     ['house', 'model_estimate', 'model', true],
-    ['community', 'needs_review', 'rule', true],
+    ['community', 'needs_review', 'rule', false],
     ['house', 'needs_review', 'rule', false],
     ['community', 'rule_only', 'rule', false]
   ]) {
@@ -187,7 +187,8 @@ test('AI disclosure follows the content printed on each exported page', () => {
     for (const page of pages) {
       const text = paintedText([page])
       assert.equal(page.commands.some(c => c.text === 'AI生成'), hasAi)
-      assert.ok(text.includes('仅供参考') && text.includes('人工核实'))
+      assert.ok(text.includes('仅供参考'))
+      assert.doesNotMatch(text, /待复核|人工核实/)
     }
   }
 })
@@ -204,7 +205,8 @@ test('community reports retain verified and unknown phase groups with sale and l
   const doc = exporter.collect({ data: { valuationReport: r } })
   const content = readable(allText(doc))
   assert.match(content, /二期·普通住宅·90–不足120㎡普通成交1笔单价18000元\/㎡；出售挂牌2套中位单价19500元\/㎡/)
-  assert.match(content, /期区待核·产品类型待核普通成交0笔；出售挂牌1套单价27500元\/㎡/)
+  assert.match(content, /普通成交0笔；出售挂牌1套单价27500元\/㎡/)
+  assert.doesNotMatch(content, /期区待核|产品类型待核/)
   assert.match(content, /2026年第2季度1笔成交单价18000元\/㎡/)
   assert.doesNotMatch(content, /2026年第[134]季度|预测涨幅/)
 })
@@ -354,6 +356,26 @@ test('legacy PDF omits stored competitor fields, report rows and chart prices', 
   const text = readable(paintedText(layout.buildPages(measureContext(), data)))
   assert.doesNotMatch(text, /竞品|87654|1234元|测试盘/)
   assert.match(text, /25432/)
+})
+
+test('manual investor PDF preserves market and budget facts without pricing arithmetic or internal review labels', () => {
+  global.wx = { getStorageSync: () => ({}) }
+  const report = {
+    prices: [
+      { label: '评估价格', value: '22000', amount: 22000, note: '挂牌价 × 30% + 小区均价 × 70%' },
+      { label: '模型参考价', value: '98765', amount: 98765, note: '候选结果待复核' }
+    ],
+    priceDetails: [{ label: '工抵参考价（备案价×折扣）', value: '18760 元/㎡' }],
+    missing: ['建筑层高'],
+    tools: [{ label: '估价', value: '22000 元/㎡', formula: '估值 = 31892 × 0.9' }]
+  }
+  const before = JSON.stringify(report)
+  const doc = exporter.collect({ data: { report } })
+  const text = readable(paintedText(layout.buildPages(measureContext(), doc)))
+  assert.deepEqual(doc.chart.map(c => c.amount), [22000])
+  for (const fact of ['22000', '工抵参考价', '18760元/㎡', '资料未载明', '建筑层高']) assert.ok(text.includes(fact), fact)
+  assert.doesNotMatch(text, /98765|31892|待复核|待核实|70%|[×÷]/)
+  assert.equal(JSON.stringify(report), before)
 })
 
 test('the adopted rule price is the only headline in a house PDF pending review', () => {
@@ -600,7 +622,7 @@ test('the first chart sheet shows separate sale and monthly rent ranges while th
 })
 
 test('a historical report without evidence, model or sources creates no empty appendix', () => {
-  const r = fixture({ status: 'rule_only', evidence: [], modelEstimate: null })
+  const r = fixture({ status: 'rule_only', effectiveSource: 'rule', evidence: [], modelEstimate: null })
   const data = exporter.collect({ data: withBudget(r) })
   assert.deepEqual(data.sections.map(s => s.number), ['01', '02', '03', '04'])
 })
@@ -627,8 +649,8 @@ test('first page explains the saved market price selection and never substitutes
     return readable(paintedText(layout.buildPages(measureContext(), doc).filter(p => hasSection(p, doc.sections[0].title))))
   }
   const selected = first(baseline)
-  for (const part of ['24834', '17978', '70%', '30%']) assert.ok(selected.includes(part), part)
-  assert.doesNotMatch(selected, /50%|17079/)
+  for (const part of ['24834', '17978']) assert.ok(selected.includes(part), part)
+  assert.doesNotMatch(selected, /70%|30%|50%|17079|[×÷]/)
   const old = { marketBase: baseline.marketBase, components: baseline.components }
   for (const b of [old, { ...baseline, marketComponents: [{ source: '小区均价', unitPrice: 24834 }] }]) {
     assert.doesNotMatch(first(b), /50%|70%|30%|17079/)

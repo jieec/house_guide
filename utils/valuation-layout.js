@@ -3,15 +3,15 @@
 const { planChartAtlas } = require('./valuation-chart-atlas.js')
 const { planCompactBody } = require('./valuation-compact-body.js')
 const { assignValuationSheets } = require('./valuation-sheets.js')
+const { adoptedUnitPrice } = require('./valuation-customer-text.js')
 const W = 750, H = 1061, M = 42, CW = W - M * 2, END = 990, BODY_TOP = 112
 const ink = '#252335', deep = '#392f54', mute = '#625c71', line = '#ddd9e3'
 const tint = '#f2eff7', warning = '#784915', cautionBg = '#fbf4e8'
 function valuationPages(ctx, data, font) {
   const pages = []
   const snapshot = data.valuationSnapshot
-  const communityCandidate = snapshot.target?.type === 'community' && snapshot.status === 'needs_review' &&
-    (snapshot.modelEstimate || snapshot.modelUnitPrice > 0)
-  const containsAi = !data.isDemo && (snapshot.status === 'model_estimate' && snapshot.effectiveSource === 'model' || communityCandidate)
+  const unit = adoptedUnitPrice(snapshot)
+  const containsAi = !data.isDemo && snapshot.status === 'model_estimate' && snapshot.effectiveSource === 'model' && unit !== null
   let page, y, section
   function box(x, top, w, h, fill) { page.commands.push({ type: 'rect', x, y: top, w, h, fill, radius: 0 }) }
   function text(t, x, at, size, color = ink, bold = false, baseline = 'top') { page.commands.push({ type: 'text', text: String(t), x, y: at, size, color, bold, baseline }) }
@@ -57,14 +57,7 @@ function valuationPages(ctx, data, font) {
     y = BODY_TOP
   }
   function housePrediction(report) {
-    const unit = report.effectiveUnitPrice
     const total = report.totalPriceYuan
-    if (report.status === 'insufficient_data' || !Number.isFinite(unit) || unit <= 0) {
-      text('本次未生成预测价', M, y, 21, deep, true)
-      y += 35
-      return
-    }
-
     const hasTotal = Number.isFinite(total) && total > 0
     const split = Math.round(CW * 0.60)
     const height = 133
@@ -100,10 +93,13 @@ function valuationPages(ctx, data, font) {
     y += 8
     const summary = data.valuationSummary, report = data.valuationSnapshot
     const house = report.target && report.target.type === 'house'
-    if (house) {
+    if (unit === null) {
+      text(house ? '本次未生成预测价' : '本次未形成小区估价', M, y, 21, deep, true)
+      y += 35
+    } else if (house) {
       housePrediction(report)
     } else {
-      const unitPrice = summary.unitPrice.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+      const unitPrice = unit.toLocaleString('en-US', { maximumFractionDigits: 2 })
       const explanation = [summary.source, summary.status].filter(Boolean).join(' · ')
       const notes = explanation ? wrap(explanation, CW - 40, 14) : []
       const values = wrap(unitPrice, CW - 34, 40, true)
@@ -186,12 +182,12 @@ function valuationPages(ctx, data, font) {
   pages.push(...remainingBody)
   const sheetCount = assignValuationSheets(pages)
   const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(data.generatedAt || '')
-  const footer = date ? '估价日期  ' + date[1] + '年' + Number(date[2]) + '月' + Number(date[3]) + '日' : data.valuationSnapshot.target?.type === 'house' ? '' : '估价日期待确认'
+  const footer = date ? '估价日期  ' + date[1] + '年' + Number(date[2]) + '月' + Number(date[3]) + '日' : ''
   pages.forEach(p => {
     page = p
     box(M, 1002, CW, 1, line)
     if (footer) text(footer, M, 1016, 13, mute)
-    const notice = containsAi ? '含人工智能生成内容，仅供参考，请结合人工核实' : '估价结果仅供参考，请结合人工核实'
+    const notice = containsAi ? '含人工智能生成内容，估价结果仅供参考' : '估价结果仅供参考'
     text(notice, M + 221, 1016, 13, mute)
     const counter = (p.sheet + 1) + ' / ' + sheetCount
     ctx.font = font(13, true, false)

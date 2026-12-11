@@ -1,5 +1,31 @@
 // Format text attached to a saved valuation without modifying that snapshot.
 // Reports from older releases can contain database references inside AI prose.
+const { investorPriceText } = require('./valuation-price-prose.js')
+
+function adoptedUnitPrice(report) {
+  if (!Number.isFinite(report.effectiveUnitPrice) || report.effectiveUnitPrice <= 0) return null
+  const { status, effectiveSource } = report
+  if (effectiveSource === 'rule' && (status === 'rule_only' || status === 'needs_review' || status === 'model_estimate')) return report.effectiveUnitPrice
+  if (effectiveSource === 'model' && status === 'model_estimate') return report.effectiveUnitPrice
+  // Earlier saved reports may omit the source. A pending model value never
+  // becomes an adopted price solely because that legacy field is missing.
+  if (effectiveSource === undefined && (status === 'rule_only' || status === 'model_estimate')) return report.effectiveUnitPrice
+  return null
+}
+
+// Remove the whole assertion carrying an internal review condition. Stripping
+// only “待核实” would turn an unverified school place or sale price into a fact.
+function investorText(value) {
+  if (value == null) return ''
+  const workflow = /复核|复审|候选(?:价|估价|估值|结果)|AI参考价|(?:待|等待|有待|尚待|尚未|未经|未能|未|需|须)(?:进一步|补充|重新|再|进行|经)?(?:人工|内部|专业人员|评估师)?(?:核(?:实|对|验|查|定|准|价)?|审(?:核|查|阅|定)?(?!批)|校准)|(?:待|尚待)(?:实看|确认|补录|补充|补齐|补全|补证|补|完善|查证)|(?:送审|初审中|审核中|(?:报告|估价|估值|结论)(?:待审批|审批中)|通过审核|已审核|未通过核验)|请结合人工核实|需进一步核价|待完成本次评估/
+  const parts = String(value).split(/([。！？；;\n]| · )/)
+  let kept = ''
+  for (let i = 0; i < parts.length; i += 2) {
+    if (parts[i].trim() && !workflow.test(parts[i])) kept += parts[i] + (parts[i + 1] || '')
+  }
+  return investorPriceText(kept.replace(/(?: · |[；;\n])+$/g, '').trim())
+}
+
 function mentionsPeerPricing(value) {
   if (typeof value !== 'string') return false
   return /竞品|对标盘|内部(?:参考价|核价)|peer[_ -]?(?:reference|check|benchmark|community)|competitor/i.test(value) ||
@@ -80,4 +106,4 @@ function mainComparison(target, match, sale, includeHouse) {
   return null
 }
 
-module.exports = { customerTextFor, mainComparison, mentionsPeerPricing }
+module.exports = { adoptedUnitPrice, customerTextFor, investorText, mainComparison, mentionsPeerPricing }

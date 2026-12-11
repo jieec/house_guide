@@ -5,6 +5,7 @@ const C = { ink: '#2A2846', deep: '#372C57', purple: '#52467B', muted: '#6C6A8E'
 const font = (size, bold, serif) => (bold ? 'bold ' : '') + size + 'px ' + (serif ? '"WenKai","STKaiti","KaiTi",' : '') + '"PingFang SC","Microsoft YaHei",sans-serif'
 
 const { valuationPages } = require('./valuation-layout.js')
+const { investorText } = require('./valuation-customer-text.js')
 
 function buildPages(ctx, data) {
   if (data.valuationSnapshot) return valuationPages(ctx, data, font)
@@ -116,10 +117,10 @@ function buildPages(ctx, data) {
       rect(x, y, w, 340, C.white, 20)
       text(title, x + 18, y + 18, 17, C.muted)
       text(d.totalScore + ' 分', x + 18, y + 48, 42, C.deep, false, true)
-      text(d.level, x + 18, y + 103, 17, C.purple)
+      text(investorText(d.level), x + 18, y + 103, 17, C.purple)
       ;(d.categories || []).forEach((c, i) => {
         const yy = y + 148 + i * 58
-        text(c.name, x + 18, yy, 16, C.ink)
+        text(investorText(c.name), x + 18, yy, 16, C.ink)
         text(c.score + '分 / ' + c.pct + '%', x + 150, yy, 14, C.muted)
         rect(x + 18, yy + 27, w - 36, 8, C.tint, 4)
         if (c.pct > 0) rect(x + 18, yy + 27, (w - 36) * Math.min(c.pct, 100) / 100, 8, '#8378AC', 4)
@@ -204,7 +205,7 @@ function buildPages(ctx, data) {
     if (!items.length && sec.number !== '02') row({label: '数据状态', value: '暂无数据'})
   }
   group('报告说明')
-  if ((data.missing || []).length) row({label: '待核实字段', value: data.missing.join('、'), warning: true})
+  if ((data.missing || []).length) row({label: '资料未载明', value: data.missing.join('、')})
   row({label: '使用边界', value: '本报告根据当前保存信息与后台数据生成，仅供筛选、估值和预算参考。产权、交易、学区、贷款、税费及现场状况应以正式文件、银行审批和现场核验结果为准。'})
   pages.forEach((p, i) => {
     p.commands.push({type:'rect', x:M, y:1009, w:CW, h:1, fill:C.line, radius:0})
