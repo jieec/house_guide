@@ -8,13 +8,40 @@ Page({
     privacyNeed: false,
     agreed: false
   },
-  onLoad() {
-    if (auth.getUser()) return wx.reLaunch({ url: '/pages/index/index' })
+  onLoad(options = {}) {
+    this.redirect = options.redirect ? decodeURIComponent(options.redirect) : ''
+    this.backAfterLogin = options.back === '1'
+    if (auth.getUser()) return this.goAfterLogin()
     this.checkPrivacy()
   },
   onShow() {
-    if (auth.getUser()) return wx.reLaunch({ url: '/pages/index/index' })
+    if (auth.getUser()) return this.goAfterLogin()
     this.checkPrivacy()
+  },
+  goAfterLogin() {
+    if (this._leaving) return
+    this._leaving = true
+    if (this.backAfterLogin) {
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+      if (pages.length > 1) {
+        return wx.navigateBack({ delta: 1 })
+      }
+    }
+    const target = this.redirect
+    const tabRoutes = ['/pages/index/index', '/pages/houses/houses', '/pages/guide/guide', '/pages/mine/mine']
+    if (target && tabRoutes.indexOf(target) >= 0) {
+      return wx.switchTab({
+        url: target,
+        fail: () => wx.reLaunch({ url: '/pages/index/index' })
+      })
+    }
+    if (target) {
+      return wx.redirectTo({
+        url: target,
+        fail: () => wx.reLaunch({ url: '/pages/index/index' })
+      })
+    }
+    wx.reLaunch({ url: '/pages/index/index' })
   },
   checkPrivacy() {
     if (typeof wx.getPrivacySetting !== 'function') return
@@ -88,7 +115,7 @@ Page({
     auth.bindPhone(detail.code)
       .then(user => {
         app.globalData.user = user
-        wx.reLaunch({ url: '/pages/index/index' })
+        this.goAfterLogin()
       })
       .catch(error => {
         console.error('[register] phone login failed:', error)

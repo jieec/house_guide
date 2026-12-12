@@ -89,7 +89,7 @@ Page({
     if (!Number.isInteger(value) || value < 1 || value > 5) return
     if (this.data.ratingSaving) return
     if (!auth.getUser()) {
-      wx.showToast({ title: '请先登录', icon: 'none' })
+      app.requireLogin({ redirect: '/pages/index/index', content: '登录后即可为小程序评分' })
       return
     }
     const previous = {
@@ -144,10 +144,13 @@ Page({
 
   goModule(e) {
     const key = e.currentTarget.dataset.key
-    wx.navigateTo({ url: '/pages/' + key + '/' + key })
+    const target = '/pages/' + key + '/' + key
+    if (!app.requireLogin({ redirect: target, content: '登录后即可使用房产评估和按揭测算功能' })) return
+    wx.navigateTo({ url: target })
   },
 
   goGuide() {
+    if (!app.requireLogin({ redirect: '/pages/guide/guide', content: '登录后即可生成房产评估报告' })) return
     wx.switchTab({ url: '/pages/guide/guide' })
   }
 })

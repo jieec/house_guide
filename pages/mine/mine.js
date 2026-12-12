@@ -90,7 +90,7 @@ Page({
         auth.clearUser()
         app.globalData.user = null
         this.setData({ user: null, authError: '' })
-        wx.reLaunch({ url: '/pages/register/register' })
+        wx.reLaunch({ url: '/pages/index/index' })
       }
     })
   },
@@ -107,7 +107,7 @@ Page({
             auth.clearUser()
             app.globalData.user = null
             this.setData({ user: null, authError: '' })
-            wx.reLaunch({ url: '/pages/register/register' })
+            wx.reLaunch({ url: '/pages/index/index' })
           })
           .catch(error => this.setData({ authError: error.message || '注销失败，请重试' }))
       }
@@ -135,7 +135,7 @@ Page({
         app.globalData.location = null
         app.globalData.user = null
         this.setData({ location: null, records: [], user: null })
-        wx.reLaunch({ url: '/pages/register/register' })
+        wx.reLaunch({ url: '/pages/index/index' })
       }
     })
   },

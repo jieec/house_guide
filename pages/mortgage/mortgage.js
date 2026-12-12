@@ -1,3 +1,4 @@
+const app = getApp()
 const calc = require('../../utils/calc.js')
 
 Page({
@@ -47,6 +48,7 @@ Page({
     this.setData({ payMethodIndex: Number(e.detail.value) })
   },
   calc() {
+    if (!app.requireLogin({ redirect: '/pages/mortgage/mortgage', back: true, content: '登录后即可使用按揭测算功能' })) return
     const amount = Number(this.data.loanAmount)
     const rate = Number(this.data.rate)
     const years = Number(this.data.years[this.data.yearsIndex].replace('年', ''))

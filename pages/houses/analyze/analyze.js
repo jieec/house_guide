@@ -1,3 +1,4 @@
+const app = getApp()
 const banks = require('../../../utils/banks.js')
 const finance = require('../../../utils/report-finance.js')
 const valuationClient = require('../../../utils/valuation-client.js')
@@ -138,6 +139,7 @@ Page({
   },
 
   async runValuation() {
+    if (!this.data.demoMode && typeof app.requireLogin === 'function' && !app.requireLogin({ redirect: '/pages/houses/analyze/analyze', back: true, content: '登录后即可生成单套房估价报告' })) return
     if (!this.data.item || this.data.isRent || this.data.exportingReport || this.data.valuationLoading) return
     const editedArea = parseArea(this.data.area)
     if (this._areaEdited && !positive(editedArea)) {
@@ -255,6 +257,7 @@ Page({
   },
 
   async exportPdf() {
+    if (!this.data.demoMode && typeof app.requireLogin === 'function' && !app.requireLogin({ redirect: '/pages/houses/analyze/analyze', back: true, content: '登录后即可导出估价报告' })) return
     if (!this.data.canExport || this.data.valuationLoading || this.data.valuationDirty || this.data.valuationError || this.data.exportingReport) return
     if (!this.checkBudgetBeforeExport()) return
     this.setData({ exportingReport: true })

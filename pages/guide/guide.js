@@ -235,6 +235,7 @@ Page({
 
   askAI() { return this.runValuation() },
   async runValuation() {
+    if (!this.data.demoMode && typeof app.requireLogin === 'function' && !app.requireLogin({ redirect: '/pages/guide/guide', back: true, content: '登录后即可生成房产评估报告' })) return
     const doc = this.data.selectedCommunity
     if (!doc || !this._reportFacts || this.data.loading) return
     if (this.data.valuationLoading) return
@@ -358,6 +359,7 @@ Page({
   },
 
   exportPdf() {
+    if (!this.data.demoMode && typeof app.requireLogin === 'function' && !app.requireLogin({ redirect: '/pages/guide/guide', back: true, content: '登录后即可导出评估报告' })) return
     if (this.data.loading || this.data.valuationLoading || this.data.valuationDirty || this.data.valuationError || !readyValuation(this.data.valuationReport)) {
       return wx.showToast({ title: '请先完成当前小区评估', icon: 'none' })
     }
