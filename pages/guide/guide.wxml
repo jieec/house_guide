@@ -188,6 +188,10 @@
           <view class="score-tile"><view class="metric-label">自住参考</view><view class="score-tile-number">{{report.advice.selfuse.totalScore}}<text>分</text></view><view class="score-tile-level">{{report.advice.selfuse.level}}</view></view>
         </view>
         <view class="section-title">自动购置建议</view>
+        <view class="ai-generated-banner ai-generated-banner-compact">
+          <text class="ai-generated-badge">AI生成</text>
+          <text class="ai-generated-text">以下评分与购置建议包含人工智能生成内容，仅供参考，请结合人工核实。</text>
+        </view>
         <view class="score-explainer">各用途按自身满分折算为百分制。环图展示分项占比，进度条展示该用途的适配分。</view>
 
         <!-- 维度一：投资 -->
@@ -324,7 +328,7 @@
           </view>
         </view>
 
-        <view class="notice">建议由后台数据自动生成，仅作为筛选参考；成交、产权、学区和贷款条件仍需线下核实。</view>
+        <view class="notice">以上评分与建议包含AI生成（人工智能生成）内容，由后台数据和模型自动生成，仅作为筛选参考；成交、产权、学区和贷款条件仍需线下核实。</view>
       </view>
 
       <view wx:if="{{activeTab === 3}}">

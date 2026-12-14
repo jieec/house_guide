@@ -767,3 +767,22 @@ textarea::placeholder {
   line-height: 1.65;
   letter-spacing: 0.3rpx;
 }
+
+.ai-generated-banner-compact {
+  margin: 12rpx 0 18rpx;
+  padding: 14rpx 16rpx;
+}
+
+.ai-generated-inline {
+  display: inline-block;
+  margin-top: 12rpx;
+  padding: 6rpx 14rpx;
+  border: 1rpx solid #E8CFA9;
+  border-radius: 8rpx;
+  background: #FFF6E8;
+  color: #8A5A2B;
+  font-family: var(--font-sans);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.5;
+}
