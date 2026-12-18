@@ -1,0 +1,126 @@
+.rating-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx 40rpx;
+  background: rgba(28, 24, 48, 0.58);
+  box-sizing: border-box;
+}
+
+.rating-dialog {
+  width: 100%;
+  max-width: 620rpx;
+  padding: 44rpx 40rpx 34rpx;
+  border-radius: 34rpx;
+  background: #FFFFFF;
+  box-shadow: 0 24rpx 70rpx rgba(30, 22, 55, 0.28);
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.rating-dialog-kicker {
+  display: inline-block;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  background: #F1EEFA;
+  color: #6F5B9A;
+  font-size: 22rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.rating-dialog-title {
+  margin-top: 24rpx;
+  color: #2A2846;
+  font-size: 38rpx;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.rating-dialog-desc {
+  margin-top: 14rpx;
+  color: #6B6890;
+  font-size: 26rpx;
+  line-height: 1.7;
+}
+
+.rating-dialog-stars {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12rpx;
+  margin-top: 30rpx;
+}
+
+.rating-dialog-star {
+  padding: 4rpx;
+  color: #D8D3EC;
+  font-size: 72rpx;
+  line-height: 1;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.rating-dialog-star.is-active {
+  color: #C0A055;
+  text-shadow: 0 6rpx 18rpx rgba(192, 160, 85, 0.25);
+}
+
+.rating-dialog-star:active {
+  transform: scale(0.9);
+}
+
+.rating-dialog-star.is-saving {
+  opacity: 0.65;
+}
+
+.rating-dialog-label {
+  margin-top: 10rpx;
+  min-height: 36rpx;
+  color: #7A7698;
+  font-size: 25rpx;
+  line-height: 1.5;
+}
+
+.rating-dialog-label.is-done {
+  color: #8B6A37;
+  font-weight: 600;
+}
+
+.rating-dialog-error {
+  margin-top: 14rpx;
+  color: #C0392B;
+  font-size: 24rpx;
+  line-height: 1.5;
+}
+
+.rating-dialog-submit {
+  margin-top: 26rpx;
+  height: 88rpx;
+  border: none;
+  border-radius: 999rpx;
+  background: linear-gradient(135deg, #695C93 0%, #372C57 100%);
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 88rpx;
+}
+
+.rating-dialog-submit::after {
+  border: none;
+}
+
+.rating-dialog-submit[disabled] {
+  background: #D8D3EC;
+  color: #FFFFFF;
+  opacity: 1;
+}
+
+.rating-dialog-note {
+  margin-top: 18rpx;
+  color: #A09DB5;
+  font-size: 22rpx;
+  line-height: 1.5;
+}

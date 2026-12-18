@@ -57,3 +57,4 @@
   <button class="report-export-button" bindtap="exportPdf">生成 PDF 报告</button>
 </view>
 <canvas id="pdfCanvas" type="2d" class="pdf-canvas"></canvas>
+<rating-dialog visible="{{ratingVisible}}" initial-rating="{{ratingValue}}" bind:submitted="onRatingSubmitted" />

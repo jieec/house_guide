@@ -80,27 +80,6 @@
     </view>
 
     <!-- ============ 收尾 ============ -->
-    <!-- ============ 小程序评分 ============ -->
-    <view class="rating-card animated" style="animation-delay: .30s">
-      <view class="rating-head">
-        <view class="rating-copy">
-          <view class="rating-title">给小程序的体验打个分</view>
-          <view class="rating-subtitle">你的反馈会帮助我们持续改进</view>
-        </view>
-        <view class="rating-badge">FEEDBACK</view>
-      </view>
-      <view class="rating-stars" aria-role="radiogroup">
-        <text wx:for="{{ratingStars}}"
-              wx:key="value"
-              class="rating-star {{item.active ? 'is-active' : ''}}"
-              data-value="{{item.value}}"
-              bindtap="onRateStar"
-              aria-role="button"
-              aria-label="给小程序评{{item.value}}星">{{item.active ? '★' : '☆'}}</text>
-      </view>
-      <view class="rating-status {{rating ? 'is-done' : ''}}">{{ratingText}}</view>
-    </view>
-
     <view class="summary-strip animated" style="animation-delay: .38s">
       <image class="summary-ill" src="/images/爱心水獭.jpg" mode="aspectFill"></image>
       <view class="summary-copy">
@@ -108,6 +87,14 @@
         <view class="summary-desc">让每一项房产数据，都成为决策依据。</view>
       </view>
       <view class="summary-mark">04<text>STEPS</text></view>
+    </view>
+
+    <view class="home-share-card animated" style="animation-delay: .42s">
+      <view class="home-share-copy">
+        <view class="home-share-title">把房产评估分享给朋友</view>
+        <view class="home-share-desc">分享小程序卡片，或通过右上角菜单分享到朋友圈</view>
+      </view>
+      <button class="home-share-button" open-type="share">分享小程序</button>
     </view>
 
   </view>

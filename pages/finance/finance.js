@@ -1,11 +1,15 @@
 const allBanks = require('../../utils/banks.js')
 const reportExport = require('../../utils/report-export.js')
+const ratingGate = require('../../utils/rating-gate.js')
+const share = require('../../utils/share.js')
 
 const reportFinance = require('../../utils/report-finance.js')
 
 Page({
   ...reportFinance.pageMethods,
+  ...ratingGate.pageMethods,
   data: {
+    ...ratingGate.data,
     ...reportFinance.initialData,
     evalPrice: '',
     loanAmount: '',
@@ -17,6 +21,7 @@ Page({
     banks: allBanks
   },
   onShow() {
+    share.enableShareMenu()
     const saved = wx.getStorageSync('finance')
     if (saved) {
       this.setData(saved)
@@ -78,5 +83,11 @@ Page({
     })
     this.refreshBudgetScope()
     wx.showToast({ title: '已保存', icon: 'success' })
+  },
+  onShareAppMessage() {
+    return share.appMessage({ path: '/pages/index/index', query: 'from=share_finance' })
+  },
+  onShareTimeline() {
+    return share.timeline({ query: 'from=timeline_finance' })
   }
 })

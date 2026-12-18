@@ -200,6 +200,8 @@ async function exportReport(page) {
     const result = await pdf.generate(paths, drawing.sheets)
     wx.hideLoading()
     await new Promise((resolve, reject) => wx.openDocument({ filePath: result.path, fileType: 'pdf', showMenu: true, success: resolve, fail: reject }))
+    // PDF 成功生成并打开后，强制弹出评分窗口；评分组件提交后才会关闭。
+    if (typeof page.showRatingDialog === 'function') page.showRatingDialog({ source: 'pdf' })
     return { ok: true, path: result.path, valuationId: data.valuationId || '' }
   } catch (err) {
     wx.hideLoading()

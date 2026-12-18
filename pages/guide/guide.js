@@ -3,6 +3,8 @@ const cities = require('../../utils/city-service.js')
 const lookup = require('../../utils/community-search.js')
 const finance = require('../../utils/report-finance.js')
 const reportExport = require('../../utils/report-export.js')
+const ratingGate = require('../../utils/rating-gate.js')
+const share = require('../../utils/share.js')
 const valuationClient = require('../../utils/valuation-client.js')
 const valuationResult = require('../../utils/valuation-result.js')
 const appraisal = require('../../utils/appraisal.js')
@@ -94,7 +96,9 @@ function poiNames(items, limit, city) {
 }
 
 Page({
+  ...ratingGate.pageMethods,
   data: {
+    ...ratingGate.data,
     tabs: ['基本信息', '价值分析', '购置建议', '工具使用'],
     activeTab: 0,
     ...finance.initialData,
@@ -123,6 +127,7 @@ Page({
   },
 
   onShow() {
+    share.enableShareMenu()
     this._disposed = false
     if (app.globalData.valuationDemo) {
       const entry = app.globalData.valuationDemo
@@ -955,4 +960,11 @@ Page({
       }
     }
   },
+  onShareAppMessage() {
+    const name = this.data.selectedCommunity && this.data.selectedCommunity.community
+    return share.appMessage({ title: name ? name + '小区评估报告｜房产价值评估' : share.DEFAULT_TITLE, path: '/pages/guide/guide', query: 'from=share_guide' })
+  },
+  onShareTimeline() {
+    return share.timeline({ query: 'from=timeline_guide' })
+  }
 })

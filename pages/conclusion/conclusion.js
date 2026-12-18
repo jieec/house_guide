@@ -1,11 +1,15 @@
 const calc = require('../../utils/calc.js')
 const reportExport = require('../../utils/report-export.js')
+const ratingGate = require('../../utils/rating-gate.js')
+const share = require('../../utils/share.js')
 
 const reportFinance = require('../../utils/report-finance.js')
 
 Page({
   ...reportFinance.pageMethods,
+  ...ratingGate.pageMethods,
   data: {
+    ...ratingGate.data,
     ...reportFinance.initialData,
     purposes: ['自住(首次刚需)', '投资', '极致性价比(金融客)'],
     purposeIndex: 0,
@@ -18,6 +22,7 @@ Page({
     records: []
   },
   onShow() {
+    share.enableShareMenu()
     const saved = wx.getStorageSync('conclusion')
     const records = wx.getStorageSync('records') || []
     if (saved) {
@@ -77,5 +82,11 @@ Page({
     const records = this.data.records.filter((r) => r.id !== id)
     wx.setStorageSync('records', records)
     this.setData({ records })
+  },
+  onShareAppMessage() {
+    return share.appMessage({ path: '/pages/index/index', query: 'from=share_conclusion' })
+  },
+  onShareTimeline() {
+    return share.timeline({ query: 'from=timeline_conclusion' })
   }
 })

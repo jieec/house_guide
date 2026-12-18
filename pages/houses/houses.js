@@ -1,5 +1,6 @@
 const app = getApp()
 const cities = require('../../utils/city-service.js')
+const share = require('../../utils/share.js')
 const LIST_CACHE = {}
 const CACHE_TTL = 30000
 const PAGE_SIZE = 40
@@ -51,6 +52,7 @@ Page({
   },
 
   async onShow() {
+    share.enableShareMenu()
     const seq = this._version = (this._version || 0) + 1
     const loc = cities.normalizeLocation(app.globalData.location)
     const city = loc ? loc.city : cities.DEFAULT_CITY
@@ -210,5 +212,11 @@ Page({
 
   goAnalyze(e) {
     wx.navigateTo({ url: '/pages/houses/analyze/analyze?id=' + e.currentTarget.dataset.id })
+  },
+  onShareAppMessage() {
+    return share.appMessage({ path: '/pages/houses/houses', query: 'from=share_houses' })
+  },
+  onShareTimeline() {
+    return share.timeline({ query: 'from=timeline_houses' })
   }
 })

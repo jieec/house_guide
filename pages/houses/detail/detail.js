@@ -1,3 +1,4 @@
+const share = require('../../utils/share.js')
 
 Page({
   data: {
@@ -6,6 +7,7 @@ Page({
     locationDetails: []
   },
   async onLoad(options) {
+    share.enableShareMenu()
     if (!options.id) return
     if (!wx.cloud) return
     const db = wx.cloud.database()
@@ -77,5 +79,13 @@ Page({
     const tel = this.data.item && this.data.item.tel
     if (!tel) return
     wx.makePhoneCall({ phoneNumber: tel })
+  },
+  onShareAppMessage() {
+    const id = this.data.item && this.data.item._id
+    return share.appMessage({ title: (this.data.item && this.data.item.title) || share.DEFAULT_TITLE, path: '/pages/houses/detail/detail', query: share.encodeQuery({ id: id || '', from: 'share_detail' }) })
+  },
+  onShareTimeline() {
+    const id = this.data.item && this.data.item._id
+    return share.timeline({ query: share.encodeQuery({ id: id || '', from: 'timeline_detail' }) })
   }
 })

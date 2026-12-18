@@ -1,0 +1,26 @@
+<view wx:if="{{visible}}" class="rating-mask" catchtouchmove="noop" catchtap="noop">
+  <view class="rating-dialog" catchtap="noop">
+    <view class="rating-dialog-kicker">PDF 已生成</view>
+    <view class="rating-dialog-title">请为本次体验评分</view>
+    <view class="rating-dialog-desc">提交评价后才能关闭本窗口，您的反馈会帮助我们持续改进。</view>
+
+    <view class="rating-dialog-stars" aria-role="radiogroup">
+      <text wx:for="{{stars}}"
+            wx:key="value"
+            class="rating-dialog-star {{item.active ? 'is-active' : ''}} {{saving ? 'is-saving' : ''}}"
+            data-value="{{item.value}}"
+            bindtap="selectStar"
+            aria-role="button"
+            aria-label="评{{item.value}}星">{{item.active ? '★' : '☆'}}</text>
+    </view>
+    <view class="rating-dialog-label {{selected ? 'is-done' : ''}}">{{label || '请选择 1-5 星'}}</view>
+
+    <view class="rating-dialog-error" wx:if="{{error}}">{{error}}</view>
+
+    <button class="rating-dialog-submit"
+            bindtap="submit"
+            loading="{{saving}}"
+            disabled="{{saving || !selected}}">{{saving ? '正在提交…' : '提交评价'}}</button>
+    <view class="rating-dialog-note">未提交评价前无法关闭此窗口</view>
+  </view>
+</view>

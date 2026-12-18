@@ -3,6 +3,8 @@ const banks = require('../../../utils/banks.js')
 const finance = require('../../../utils/report-finance.js')
 const valuationClient = require('../../../utils/valuation-client.js')
 const reportExport = require('../../../utils/report-export.js')
+const ratingGate = require('../../../utils/rating-gate.js')
+const share = require('../../../utils/share.js')
 
 const READY_STATUSES = ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data']
 const PURPOSE_KEYS = ['rigid', 'investment', 'improvement']
@@ -37,7 +39,9 @@ function errorMessage(error) { return error && (error.message || error.errMsg) |
 
 Page({
   ...finance.pageMethods,
+  ...ratingGate.pageMethods,
   data: {
+    ...ratingGate.data,
     ...finance.initialData,
     roomOverride: '', heightOverride: '',
     item: null, houseId: '', loading: true, loadError: '', isRent: false,
@@ -53,6 +57,7 @@ Page({
   },
 
   async onLoad(options = {}) {
+    share.enableShareMenu()
     this._alive = true
     this._loadSeq = 0
     this._valuationSeq = 0
@@ -271,5 +276,14 @@ Page({
     app.globalData.valuationDemo = true
     wx.switchTab({ url: '/pages/guide/guide' })
   },
-  callBank(e) { wx.makePhoneCall({ phoneNumber: e.currentTarget.dataset.phone }) }
+  callBank(e) { wx.makePhoneCall({ phoneNumber: e.currentTarget.dataset.phone }) },
+  onShareAppMessage() {
+    const id = this.data.houseId
+    const item = this.data.item
+    return share.appMessage({ title: item && item.title ? item.title + '｜单套房产估价' : '单套房产估价｜房产价值评估', path: id ? '/pages/houses/analyze/analyze' : '/pages/index/index', query: share.encodeQuery({ id: id || '', from: 'share_house' }) })
+  },
+  onShareTimeline() {
+    const id = this.data.houseId
+    return share.timeline({ query: share.encodeQuery({ id: id || '', from: 'timeline_house' }) })
+  }
 })

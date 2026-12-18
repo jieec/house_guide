@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "基本信息",
   "usingComponents": {
-    "report-budget": "/components/report-budget/index"
+    "report-budget": "/components/report-budget/index",
+    "rating-dialog": "/components/rating-dialog/index"
   }
 }

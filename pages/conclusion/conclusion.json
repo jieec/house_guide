@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "房屋评估结论",
   "usingComponents": {
-    "report-budget": "/components/report-budget/index"
+    "report-budget": "/components/report-budget/index",
+    "rating-dialog": "/components/rating-dialog/index"
   }
 }

@@ -2,6 +2,8 @@ const app = getApp()
 const cities = require('../../utils/city-service.js')
 const lookup = require('../../utils/community-search.js')
 const reportExport = require('../../utils/report-export.js')
+const ratingGate = require('../../utils/rating-gate.js')
+const share = require('../../utils/share.js')
 const cf = require('../../utils/commfetch.js')
 const businessCompetitors = require('../../utils/business-competitors.js')
 
@@ -16,7 +18,9 @@ function emptyForm() {
 
 Page({
   ...reportFinance.pageMethods,
+  ...ratingGate.pageMethods,
   data: {
+    ...ratingGate.data,
     ...reportFinance.initialData,
     keyword: '',
     searching: false,
@@ -30,6 +34,7 @@ Page({
     coverageError: false
   },
   onShow() {
+    share.enableShareMenu()
     this._disposed = false
     const loc = cities.normalizeLocation(app.globalData.location)
     const city = loc ? loc.city : ''
@@ -191,5 +196,11 @@ Page({
     wx.setStorageSync('basic', this.data.form)
     this.refreshBudgetScope()
     wx.showToast({ title: '已保存', icon: 'success' })
+  },
+  onShareAppMessage() {
+    return share.appMessage({ path: '/pages/index/index', query: 'from=share_basic' })
+  },
+  onShareTimeline() {
+    return share.timeline({ query: 'from=timeline_basic' })
   }
 })

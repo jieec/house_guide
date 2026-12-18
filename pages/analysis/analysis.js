@@ -1,5 +1,7 @@
 const calc = require('../../utils/calc.js')
 const reportExport = require('../../utils/report-export.js')
+const ratingGate = require('../../utils/rating-gate.js')
+const share = require('../../utils/share.js')
 const app = getApp()
 const cf = require('../../utils/commfetch.js')
 
@@ -7,7 +9,9 @@ const reportFinance = require('../../utils/report-finance.js')
 
 Page({
   ...reportFinance.pageMethods,
+  ...ratingGate.pageMethods,
   data: {
+    ...ratingGate.data,
     ...reportFinance.initialData,
     evalSources: ['世联评估', '贝壳评估系统爬取', '手动输入'],
     evalSourceIndex: 0,
@@ -33,6 +37,7 @@ Page({
     autoFilled: false
   },
   onShow() {
+    share.enableShareMenu()
     const saved = wx.getStorageSync('analysis')
     if (saved) {
       this.setData(saved)
@@ -128,5 +133,11 @@ Page({
     })
     this.refreshBudgetScope()
     wx.showToast({ title: '已保存', icon: 'success' })
+  },
+  onShareAppMessage() {
+    return share.appMessage({ path: '/pages/index/index', query: 'from=share_analysis' })
+  },
+  onShareTimeline() {
+    return share.timeline({ query: 'from=timeline_analysis' })
   }
 })

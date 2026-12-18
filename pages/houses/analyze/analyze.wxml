@@ -128,3 +128,4 @@
 </view>
 <canvas type="2d" id="pdfCanvas" class="single-pdf-canvas"></canvas>
 </view>
+<rating-dialog visible="{{ratingVisible}}" initial-rating="{{ratingValue}}" bind:submitted="onRatingSubmitted" />

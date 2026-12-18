@@ -1,3 +1,4 @@
+const share = require('../../utils/share.js')
 
 Page({
   data: {
@@ -20,6 +21,7 @@ Page({
   },
 
   async onLoad(options) {
+    share.enableShareMenu()
     const type = decodeURIComponent(options.type || '')
     let typeIndex = 0
     if (type === '二手房') typeIndex = 1
@@ -129,5 +131,13 @@ Page({
 
   goAnalyze(e) {
     wx.navigateTo({ url: '/pages/houses/analyze/analyze?id=' + e.currentTarget.dataset.id })
+  },
+  onShareAppMessage() {
+    const query = share.encodeQuery({ city: this.data.city, name: this.data.name, from: 'share_community' })
+    return share.appMessage({ title: (this.data.name || '小区') + '房源与房价', path: '/pages/houses/community/community', query })
+  },
+  onShareTimeline() {
+    const query = share.encodeQuery({ city: this.data.city, name: this.data.name, from: 'timeline_community' })
+    return share.timeline({ title: (this.data.name || '小区') + '房源与房价', query })
   }
 })
