@@ -12,7 +12,7 @@ async function generateEstimate({ context, baseline, knowledge = [], config = {}
     throw modelError('MODEL_CONFIG_ERROR', '模型密钥未配置')
   }
   const temperature = config.temperature === undefined ? 0.2 : config.temperature
-  const maxTokens = config.maxTokens === undefined ? 2400 : config.maxTokens
+  const maxTokens = config.maxTokens === undefined ? 4096 : config.maxTokens
   if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2 || !Number.isSafeInteger(maxTokens) || maxTokens < 128 || maxTokens > 8192) {
     throw modelError('MODEL_CONFIG_ERROR', '模型参数配置无效')
   }
@@ -26,6 +26,7 @@ async function generateEstimate({ context, baseline, knowledge = [], config = {}
       messages: buildMessages({ context, baseline, knowledge, config }),
       temperature,
       max_tokens: maxTokens,
+      thinking: { type: 'disabled' },
       response_format: { type: 'json_object' },
       stream: false
     },

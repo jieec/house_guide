@@ -31,6 +31,7 @@ test('JSON call uses configured model, fixed endpoint, schema prompt and a deadl
   assert.equal(request.url, 'https://api.deepseek.com/chat/completions')
   assert.equal(request.body.model, 'configured-model')
   assert.deepEqual(request.body.response_format, { type: 'json_object' })
+  assert.deepEqual(request.body.thinking, { type: 'disabled' })
   assert.equal(request.body.stream, false)
   assert.equal(request.body.max_tokens, 2000)
   assert.equal(request.headers.Authorization, 'Bearer test-secret')

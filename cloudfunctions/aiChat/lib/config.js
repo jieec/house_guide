@@ -2,7 +2,7 @@ const DEFAULTS = Object.freeze({
   provider: 'deepseek',
   model: 'deepseek-flash',
   temperature: 0.2,
-  maxTokens: 2500,
+  maxTokens: 4096,
   requestBudgetMs: 25000,
   maxDeviationRatio: null,
   enabled: true,
