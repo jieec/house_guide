@@ -2,11 +2,6 @@
 <image class="global-fixed-bg" src="/images/整体背景.jpg" mode="aspectFill"></image>
 
 <view class="analysis-main">
-  <view class="ai-generated-banner" wx:if="{{!isRent}}">
-    <text class="ai-generated-badge">AI生成</text>
-    <text class="ai-generated-text">本页估价与建议包含人工智能生成内容，仅供参考，请结合人工核实。</text>
-  </view>
-
   <view class="demo-strip" wx:if="{{demoMode}}">
     <view class="demo-title">本地演示 · 全部为模拟数据</view>
     <view class="demo-copy">用于验证估价、页面和 PDF 流程，不代表真实房产或在线模型结果。</view>
@@ -52,7 +47,6 @@
     <view class="valuation-actions">
       <view class="valuation-actions-title">单套房估价</view>
       <view class="valuation-actions-copy">查看本套房的参考总价、挂牌报价，以及同小区有哪些成交可以对照。</view>
-      <view class="ai-generated-inline">AI生成 · 以下估价与建议含人工智能生成内容，仅供参考</view>
       <button class="valuation-button" bindtap="runValuation" loading="{{valuationLoading}}" disabled="{{valuationLoading || exportingReport}}">{{valuationLoading ? '正在生成估价…' : (valuationReport ? '重新生成估价' : '生成估价报告')}}</button>
     </view>
     <valuation-panel id="valuation-result" report="{{valuationReport}}" loading="{{valuationLoading}}" error="{{valuationError}}" bind:retry="runValuation" />

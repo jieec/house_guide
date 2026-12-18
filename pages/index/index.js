@@ -1,4 +1,5 @@
 const app = getApp()
+const cities = require('../../utils/city-service.js')
 const auth = require('../../utils/auth.js')
 
 // 1286 -> 1,286
@@ -37,16 +38,22 @@ Page({
   },
 
   onShow() {
-    const loc = app.globalData.location
-    const hasLoc = !!(loc && (loc.city || loc.province))
+    const loc = cities.normalizeLocation(app.globalData.location)
+    const hasLoc = !!loc
 
     this.setData({
       location: loc,
       hasLoc,
-      locTitle: hasLoc ? [loc.province, loc.city, loc.district].filter(Boolean).join(' ') : '',
-      locDesc: hasLoc ? [loc.estate || '未填写楼盘', loc.community].filter(Boolean).join(' · ') : ''
+      locTitle: cities.locationTitle(loc),
+      coverage: null,
+      locDesc: hasLoc ? [loc.estate, loc.community].filter(Boolean).join(' · ') : ''
     })
 
+    if (loc) {
+      cities.loadCoverage().then(({ counts }) => {
+        if (this.data.location?.city === loc.city) this.setData({ coverage: cities.coverageFor(loc.city, counts) })
+      }).catch(() => {})
+    }
     this.loadStats()
     this.loadRating()
   },

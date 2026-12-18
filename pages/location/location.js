@@ -1,92 +1,90 @@
 const app = getApp()
-const regionData = require('../../utils/region.js')
+const cities = require('../../utils/city-service.js')
+const emptyProperty = { estate: '', buildingCount: '', community: '' }
 
 Page({
   data: {
-    provinces: [],
-    cities: [],
-    districts: [],
-    pIndex: 0,
-    cIndex: 0,
-    dIndex: 0,
-    districtInput: '',
-    estate: '',
-    buildingCount: '',
-    community: ''
+    provinces: cities.regions.map(p => p.name),
+    cityOptions: [], districts: [], pIndex: 0, cIndex: 0, dIndex: 0,
+    districtInput: '', ...emptyProperty, coverage: null, coverageError: false, stale: false
   },
-  async onLoad() {
-    const provinces = regionData.map((r) => r.name)
-    this.setData({ provinces })
-    this.refreshCities(0)
-    const loc = app.globalData.location
-    if (loc && loc.province) {
-      const pIndex = provinces.indexOf(loc.province)
-      if (pIndex >= 0) {
+  onLoad() { return this.loadCoverage() },
+  async loadCoverage() {
+    this.setData({ coverageError: false })
+    try {
+      const { counts, stale } = await cities.loadCoverage()
+      this._counts = counts
+      const loc = cities.normalizeLocation(app.globalData.location)
+      const city = loc ? loc.city : cities.DEFAULT_CITY
+      this.setData({ stale: !!stale })
+      this.refreshCities(cities.byName.get(city).pIndex, city)
+      if (loc) {
+        const dIndex = this.data.districts.indexOf(loc.district)
         this.setData({
-          pIndex,
-          estate: loc.estate || '',
-          buildingCount: loc.buildingCount || '',
-          community: loc.community || ''
+          dIndex: Math.max(0, dIndex), districtInput: dIndex < 0 ? loc.district : '',
+          estate: loc.estate, buildingCount: loc.buildingCount, community: loc.community
         })
-        this.refreshCities(pIndex)
-        const cities = this.data.cities
-        const cIndex = cities.indexOf(loc.city)
-        if (cIndex >= 0) {
-          this.setData({ cIndex })
-          this.refreshDistricts(pIndex, cIndex)
-          const dIndex = this.data.districts.indexOf(loc.district)
-          if (dIndex >= 0) {
-            this.setData({ dIndex })
-          } else if (loc.district) {
-            this.setData({ districtInput: loc.district })
-          }
-        }
       }
+    } catch (_) {
+      this.setData({ coverageError: true })
     }
   },
-  refreshCities(pIndex) {
-    const cities = regionData[pIndex].cities.map((c) => c.name)
-    this.setData({ cities, cIndex: 0, districtInput: '' })
-    this.refreshDistricts(pIndex, 0)
+  refreshCities(pIndex, preferred) {
+    const options = cities.sortedCities(this._counts, pIndex)
+    const cIndex = Math.max(0, options.findIndex(c => c.name === preferred))
+    this._options = options
+    this.setData({ pIndex, cityOptions: options.map(c => c.name + ' · ' + c.label) })
+    this.selectCity(cIndex)
   },
-  refreshDistricts(pIndex, cIndex) {
-    const districts = regionData[pIndex].cities[cIndex].districts
-    this.setData({ districts, dIndex: 0, districtInput: '' })
+  selectCity(cIndex) {
+    const coverage = this._options[cIndex]
+    const districts = cities.byName.get(coverage.name).districts
+    this.setData({ cIndex, coverage, districts, dIndex: 0, districtInput: '', ...emptyProperty })
   },
   onProvinceChange(e) {
-    const pIndex = Number(e.detail.value)
-    this.setData({ pIndex })
-    this.refreshCities(pIndex)
+    const index = Number(e.detail.value)
+    if (index !== this.data.pIndex) this.refreshCities(index)
   },
   onCityChange(e) {
-    const cIndex = Number(e.detail.value)
-    this.setData({ cIndex })
-    this.refreshDistricts(this.data.pIndex, cIndex)
+    const index = Number(e.detail.value)
+    if (this._options[index].status === 'closed') {
+      wx.showToast({ title: cities.CLOSED_MESSAGE, icon: 'none' })
+      return
+    }
+    if (index !== this.data.cIndex) this.selectCity(index)
   },
   onDistrictChange(e) {
-    this.setData({ dIndex: Number(e.detail.value) })
+    const dIndex = Number(e.detail.value)
+    if (dIndex !== this.data.dIndex) this.setData({ dIndex, ...emptyProperty })
   },
   onInput(e) {
     const field = e.currentTarget.dataset.field
-    this.setData({ [field]: e.detail.value })
+    const text = e.detail.value
+    const value = cities.clean(text) ? text : ''
+    const reset = field === 'districtInput' ? emptyProperty : {}
+    this.setData({ ...reset, [field]: value })
+    return value
   },
   save() {
+    if (this._saving) return
     const d = this.data
-    const district = d.districts.length ? d.districts[d.dIndex] : d.districtInput
-    const loc = {
-      province: d.provinces[d.pIndex],
-      city: d.cities[d.cIndex],
-      district: district || '',
-      estate: d.estate,
-      buildingCount: d.buildingCount,
-      community: d.community
-    }
-    if (!loc.city) {
-      wx.showToast({ title: '请选择城市', icon: 'none' })
+    if (!d.coverage || d.coverage.status === 'closed') {
+      wx.showToast({ title: d.coverage ? cities.CLOSED_MESSAGE : '请先选择城市', icon: 'none' })
       return
     }
-    app.setLocation(loc)
-    wx.showToast({ title: '已保存', icon: 'success' })
-    setTimeout(() => wx.navigateBack(), 800)
+    app.setLocation({
+      city: d.coverage.name,
+      district: d.districts.length ? d.districts[d.dIndex] : d.districtInput,
+      estate: d.estate, buildingCount: d.buildingCount, community: d.community
+    })
+    this._saving = true
+    const result = {
+      fail: () => {
+        this._saving = false
+        wx.showToast({ title: '定位已保存，请返回上一页', icon: 'none' })
+      }
+    }
+    if (getCurrentPages().length > 1) wx.navigateBack(result)
+    else wx.switchTab({ url: '/pages/index/index', ...result })
   }
 })

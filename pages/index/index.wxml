@@ -23,7 +23,7 @@
       <view class="ctx-body">
         <block wx:if="{{hasLoc}}">
           <view class="ctx-title">{{locTitle}}</view>
-          <view class="ctx-desc">{{locDesc}}</view>
+          <view class="ctx-desc"><text wx:if="{{coverage}}" class="coverage-tag coverage-{{coverage.status}}">{{coverage.label}}</text> {{locDesc || (coverage ? coverage.hint : '修改关注区域')}}</view>
         </block>
         <block wx:else>
           <view class="ctx-title">设置关注区域</view>

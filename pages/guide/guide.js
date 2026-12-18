@@ -1,4 +1,6 @@
 const app = getApp()
+const cities = require('../../utils/city-service.js')
+const lookup = require('../../utils/community-search.js')
 const finance = require('../../utils/report-finance.js')
 const reportExport = require('../../utils/report-export.js')
 const valuationClient = require('../../utils/valuation-client.js')
@@ -98,6 +100,9 @@ Page({
     ...finance.initialData,
     expandedAdvice: '',
     location: null,
+    locationTitle: '',
+    coverage: null,
+    coverageError: false,
     city: '',
     keyword: '',
     searching: false,
@@ -105,7 +110,6 @@ Page({
     searchResults: [],
     selectedCommunity: null,
     report: emptyReport(),
-    dataStatus: '',
     updatedAt: '',
     valuationReport: null,
     valuationLoading: false,
@@ -127,9 +131,28 @@ Page({
     }
     if (this.data.demoMode) return
     const location = app.globalData.location || null
-    const city = location && location.city ? String(location.city).replace(/市$/, '') : ''
-    if (this.data.city && city !== this.data.city) this.clearSelection()
-    this.setData({ location, city })
+    const loc = cities.normalizeLocation(location)
+    const city = loc ? loc.city : ''
+    if (cities.scope(loc) !== cities.scope(this.data.location)) {
+      this.clearSelection()
+      this.setData({ coverage: null })
+    }
+    this.setData({ location, city, locationTitle: cities.locationTitle(loc), coverageError: false })
+    if (city) return this.loadCoverage()
+    this.setData({ coverage: null })
+  },
+  async loadCoverage() {
+    const city = this.data.city
+    this.setData({ coverageError: false })
+    try {
+      const { counts } = await cities.loadCoverage()
+      if (this._disposed || this.data.demoMode || city !== this.data.city) return
+      const coverage = cities.coverageFor(city, counts)
+      if (coverage.status !== 'open') this.clearSelection()
+      this.setData({ coverage })
+    } catch (_) {
+      if (!this._disposed && !this.data.demoMode && city === this.data.city) this.setData({ coverageError: true })
+    }
   },
   onUnload() {
     this._disposed = true
@@ -147,10 +170,10 @@ Page({
   },
   clearSelection() {
     this._loadSeq = (this._loadSeq || 0) + 1
-    this._searchSeq = (this._searchSeq || 0) + 1
+    lookup.reset(this)
     this._reportFacts = null
     this.invalidateValuation()
-    this.setData({ selectedCommunity: null, report: emptyReport(), searchResults: [], searching: false, loading: false, dataStatus: '', updatedAt: '' })
+    this.setData({ keyword: '', activeTab: 0, selectedCommunity: null, report: emptyReport(), loading: false, updatedAt: '' })
   },
   enterDemo(eventOrScenario) {
     const requested = typeof eventOrScenario === 'string' ? eventOrScenario : 'normal'
@@ -159,13 +182,13 @@ Page({
     const scenario = index >= 0 ? requested : 'normal'
     this.clearSelection()
     const doc = valuationClient.getDemoCommunity(scenario)
-    this.setData({ demoMode: true, demoScenario: scenario, demoScenarioIndex: Math.max(0, index), location: doc, city: doc.city || '演示城市', keyword: doc.community, selectedCommunity: doc, activeTab: 0 })
+    this.setData({ demoMode: true, demoScenario: scenario, demoScenarioIndex: Math.max(0, index), location: doc, locationTitle: doc.city, city: doc.city || '演示城市', keyword: doc.community, selectedCommunity: doc, activeTab: 0 })
     return this.loadReport(doc)
   },
   exitDemo() {
     this.clearSelection()
-    const location = app.globalData.location || null
-    this.setData({ demoMode: false, demoScenario: 'normal', demoScenarioIndex: 0, keyword: '', location, city: location && location.city ? String(location.city).replace(/市$/, '') : '' })
+    this.setData({ demoMode: false, demoScenario: 'normal', demoScenarioIndex: 0, coverage: null })
+    return this.onShow()
   },
   onDemoScenarioChange(e) {
     const option = (valuationClient.SCENARIOS || [])[Number(e.detail.value)]
@@ -194,41 +217,27 @@ Page({
   },
 
   onKeyword(e) {
-    const keyword = String(e.detail.value || '').trim()
+    const keyword = cities.clean(e.detail.value)
     this.clearSelection()
+    if (!keyword || (!this.data.demoMode && this.data.coverage?.status !== 'open')) return ''
     this.setData({ keyword })
-    const seq = this._searchSeq
-    if (!keyword) return
     if (this.data.demoMode) {
       const doc = valuationClient.getDemoCommunity(this.data.demoScenario)
-      const matches = doc.community.indexOf(keyword) >= 0 ? [{ ...doc, displayAddress: '本地演示数据，不代表真实房产' }] : []
-      return this.setData({ searchResults: matches })
+      const matches = doc.community.includes(keyword) ? [{ ...doc, displayAddress: '本地演示数据，不代表真实房产' }] : []
+      this.setData({ searchResults: matches, searchEmpty: !matches.length })
+    } else {
+      lookup.search(this)
     }
-    if (!this.data.city) return wx.showToast({ title: '请先选择位置', icon: 'none' })
-    if (!wx.cloud) return wx.showToast({ title: '云服务不可用', icon: 'none' })
-    const db = wx.cloud.database()
-    this.setData({ searching: true })
-    return db.collection('communities')
-      .where({ city: this.data.city, community: db.RegExp({ regexp: keyword, options: 'i' }) })
-      .limit(12).get()
-      .then(res => {
-        if (this._disposed || seq !== this._searchSeq) return
-        this.setData({
-          searchResults: (res.data || []).map(item => ({ ...item, displayAddress: [item.city, item.district, item.base && item.base.address].filter(Boolean).join(' ') })),
-          searching: false
-        })
-      })
-      .catch(() => {
-        if (this._disposed || seq !== this._searchSeq) return
-        this.setData({ searchResults: [], searching: false })
-        wx.showToast({ title: '小区查询失败', icon: 'none' })
-      })
+    return keyword
   },
 
+  retrySearch() { return lookup.search(this) },
+
   pickCommunity(e) {
-    const selected = this.data.searchResults[Number(e.currentTarget.dataset.index)]
+    const selected = lookup.selected(this, e)
     if (!selected) return
-    this.setData({ keyword: selected.community || '', searchResults: [], selectedCommunity: selected, activeTab: 0 })
+    lookup.reset(this)
+    this.setData({ keyword: selected.community, selectedCommunity: selected, activeTab: 0 })
     return this.loadReport(selected)
   },
   reloadReport() { if (this.data.selectedCommunity) return this.loadReport(this.data.selectedCommunity) },
@@ -312,7 +321,7 @@ Page({
     const demo = this.data.demoMode
     const scenario = this.data.demoScenario
     const city = String(doc.city || this.data.city || '').replace(/市$/, '')
-    this.setData({ loading: true, report: emptyReport(), dataStatus: demo ? '正在读取本地演示数据…' : '正在读取后台数据…' })
+    this.setData({ loading: true, report: emptyReport() })
     try {
       let market
       if (demo) market = valuationClient.getDemoMarket(scenario)
@@ -331,16 +340,14 @@ Page({
       }
       if (this._disposed || seq !== this._loadSeq || demo !== this.data.demoMode || !this.data.selectedCommunity || this.data.selectedCommunity._id !== doc._id) return
       this._reportFacts = { doc: JSON.parse(JSON.stringify(doc)), market }
-      const report = this.rebuildReport()
+      this.rebuildReport()
       const updated = first(doc.updatedAt, doc.updated_at, doc.crawledAt, doc.crawled_at, doc.created_at)
-      this.setData({ loading: false,
-        dataStatus: demo ? '本地演示数据 · 不代表真实房产' : (report.missing.length ? '已生成，后台有 ' + report.missing.length + ' 项数据缺失' : '后台数据完整'),
-        updatedAt: updated ? String(updated).slice(0, 10) : '未记录' })
+      this.setData({ loading: false, updatedAt: updated ? String(updated).slice(0, 10) : '未记录' })
       if (demo) return this.runValuation()
     } catch (error) {
       if (this._disposed || seq !== this._loadSeq || demo !== this.data.demoMode) return
       this._reportFacts = null
-      this.setData({ loading: false, report: emptyReport(), dataStatus: demo ? '本地演示数据读取失败' : '后台数据读取失败', valuationError: error.message || '数据读取失败', valuationExportable: false })
+      this.setData({ loading: false, report: emptyReport(), valuationError: error.message || '数据读取失败', valuationExportable: false })
     }
   },
 

@@ -1,22 +1,35 @@
 const app = getApp()
-const regionData = require('../../utils/region.js')
-
-const CITIES = []
-for (const p of regionData) {
-  for (const c of p.cities) {
-    const n = String(c.name).replace(/市$/, '')
-    if (CITIES.indexOf(n) === -1) CITIES.push(n)
-  }
-}
-const DEFAULT_CITY = '珠海'
-const DEFAULT_INDEX = Math.max(0, CITIES.indexOf(DEFAULT_CITY))
+const cities = require('../../utils/city-service.js')
 const LIST_CACHE = {}
 const CACHE_TTL = 30000
+const PAGE_SIZE = 40
+
+// 聚合按小区名分页，输入关键词时搜索全部分组，不受首批 500 条限制。
+async function readCommunities(city, type) {
+  const db = wx.cloud.database()
+  const match = { city }
+  if (type) match.category = type
+  const list = []
+  const batch = 2000
+  for (let skip = 0; ; skip += batch) {
+    const res = await db.collection('houses').aggregate()
+      .match(match)
+      .group({ _id: '$community', count: db.command.aggregate.sum(1) })
+      .sort({ count: -1, _id: 1 }).skip(skip).limit(batch).end()
+    for (const row of res.list) {
+      const name = cities.clean(row._id)
+      if (name) list.push({ _id: name, count: row.count })
+    }
+    if (res.list.length < batch) return list
+  }
+}
 
 Page({
   data: {
-    cities: CITIES,
-    cityIndex: DEFAULT_INDEX,
+    city: cities.DEFAULT_CITY,
+    coverage: null,
+    coverageError: false,
+    stale: false,
     types: [
       { key: '', name: '全部' },
       { key: '二手房', name: '二手房' },
@@ -25,52 +38,60 @@ Page({
     ],
     typeIndex: 0,
     keyword: '',
-    communitiesAll: [],
+    matchCount: 0,
     communities: [],
     newHouses: [],
     newPage: 0,
     newHasMore: true,
     loading: false,
     cloudOk: true,
-    fromCommDb: false,
     showCityPanel: false,
     citySearch: '',
     cityFiltered: []
   },
 
-  onShow() {
-    const loc = app.globalData.location
-    if (loc && loc.city) {
-      const norm = String(loc.city).replace(/市$/, '')
-      const i = this.data.cities.indexOf(norm)
-      if (i >= 0) {
-        this.setData({ cityIndex: i })
-      }
+  async onShow() {
+    const seq = this._version = (this._version || 0) + 1
+    const loc = cities.normalizeLocation(app.globalData.location)
+    const city = loc ? loc.city : cities.DEFAULT_CITY
+    if (city !== this.data.city) this.resetCity(city)
+    this.setData({ coverageError: false })
+    try {
+      const { counts, stale } = await cities.loadCoverage()
+      if (seq !== this._version) return
+      this._cities = cities.sortedCities(counts)
+      this.setData({ coverage: cities.coverageFor(city, counts), stale: !!stale })
+      if (this.data.showCityPanel) this.buildCityFiltered(this.data.citySearch)
+      return this.reload()
+    } catch (_) {
+      if (seq === this._version) this.setData({ coverageError: true, loading: false })
     }
-    
-    this.reload()
   },
 
+  onUnload() { this._version++ },
+
   onReachBottom() {
-    const type = this.data.types[this.data.typeIndex].key
-    if (type === '新房') {
+    if (this.data.showCityPanel || this.data.loading || !this.data.cloudOk) return
+    if (this.data.types[this.data.typeIndex].key === '新房') {
       this.loadNewHouses(false)
+    } else if (this.data.communities.length < this.data.matchCount) {
+      this.applyFilter(this.data.communities.length + PAGE_SIZE)
     }
   },
 
   openCityPanel() {
+    if (!this._cities || this.data.coverageError) return this.onShow()
     this.setData({ showCityPanel: true, citySearch: '' })
     this.buildCityFiltered('')
   },
 
-  closeCityPanel() {
-    this.setData({ showCityPanel: false })
-  },
+  closeCityPanel() { this.setData({ showCityPanel: false }) },
 
   onCitySearch(e) {
-    const kw = e.detail.value
+    const kw = cities.clean(e.detail.value)
     this.setData({ citySearch: kw })
     this.buildCityFiltered(kw)
+    return kw
   },
 
   clearCitySearch() {
@@ -79,121 +100,98 @@ Page({
   },
 
   buildCityFiltered(kw) {
-    const list = this.data.cities
-      .map((name, idx) => ({ name, idx }))
-      .filter(x => !kw || x.name.indexOf(kw) >= 0)
-    this.setData({ cityFiltered: list })
+    const text = cities.cityName(kw)
+    this.setData({ cityFiltered: this._cities.filter(c => !text || c.name.includes(text)) })
+  },
+
+  resetCity(city) {
+    this._list = []
+    this.setData({ city, coverage: null, keyword: '', typeIndex: 0, communities: [],
+      matchCount: 0, newHouses: [], showCityPanel: false, citySearch: '' })
   },
 
   pickCity(e) {
-    const idx = e.currentTarget.dataset.idx
-    this.setData({ cityIndex: idx, showCityPanel: false, keyword: '' })
-    app.setCity(this.data.cities[idx])
-    this.reload()
+    const entry = this._cities.find(c => c.name === e.currentTarget.dataset.city)
+    if (!entry || entry.status === 'closed') {
+      wx.showToast({ title: cities.CLOSED_MESSAGE, icon: 'none' })
+      return
+    }
+    app.setCity(entry.name)
+    this.resetCity(entry.name)
+    this.setData({ coverage: entry })
+    return this.reload()
   },
 
   onTypeChange(e) {
-    this.setData({ typeIndex: e.currentTarget.dataset.index, keyword: '' })
-    this.reload()
+    this.setData({ typeIndex: Number(e.currentTarget.dataset.index), keyword: '' })
+    return this.reload()
   },
 
   onKeyword(e) {
-    const kw = e.detail.value
-    this.setData({ keyword: kw })
-    const all = this.data.communitiesAll
-    this.setData({ communities: kw ? all.filter(c => c._id.indexOf(kw) >= 0) : all })
+    const keyword = cities.clean(e.detail.value)
+    this.setData({ keyword })
+    this.applyFilter()
+    return keyword
+  },
+
+  applyFilter(limit = PAGE_SIZE) {
+    const keyword = this.data.keyword
+    const list = this._list || []
+    const matches = keyword ? list.filter(c => c._id.includes(keyword)) : list
+    this.setData({ communities: matches.slice(0, limit), matchCount: matches.length })
   },
 
   reload() {
-    const city = this.data.cities[this.data.cityIndex]
-    const type = this.data.types[this.data.typeIndex].key
-    if (type === '新房') {
-      this.loadNewHouses(true)
-    } else {
-      this.loadCommunities(city, type)
-    }
-  },
-
-  loadCommunities(city, type) {
-    if (!wx.cloud) {
-      this.setData({ cloudOk: false, loading: false })
-      return
-    }
+    const seq = ++this._version
+    const { city, coverage, typeIndex, types } = this.data
+    const type = types[typeIndex].key
+    this._list = []
+    this.setData({ loading: false, cloudOk: true, communities: [], matchCount: 0, newHouses: [], newPage: 0 })
+    if (!coverage || coverage.status === 'closed') return
+    if (type === '新房') return this.loadNewHouses(true)
     const cacheKey = city + '|' + type
     const cached = LIST_CACHE[cacheKey]
     if (cached && Date.now() - cached.time < CACHE_TTL) {
-      this.setData({ ...cached.data, loading: false })
+      this._list = cached.list
+      this.applyFilter()
       return
     }
-    if (this.data.loading) return
-    const db = wx.cloud.database()
-    const $ = db.command.aggregate
-    const match = { city, community: db.command.neq('') }
-    if (type) match.category = type
     this.setData({ loading: true })
-    db.collection('houses').aggregate()
-      .match(match)
-      .group({ _id: '$community', count: $.sum(1) })
-      .sort({ count: -1 })
-      .limit(500)
-      .end()
-      .then(res => {
-        const list = (res.list || []).filter(c => c._id && c._id.trim())
-        if (list.length === 0) {
-          return db.collection('communities').where({ city }).limit(500).get().then(r2 => {
-            const clist = (r2.data || []).map(c => ({
-              _id: c.community,
-              count: 0,
-              summary: c.summary || '',
-              score: (c.grade && c.grade.score) || ''
-            }))
-            return { fallback: true, list: clist }
-          }).catch(() => ({ fallback: true, list: [] }))
-        }
-        return { fallback: false, list }
-      })
-      .then(r => {
-        const nextData = {
-          communitiesAll: r.list,
-          communities: r.list,
-          cloudOk: true,
-          fromCommDb: !!r.fallback
-        }
-        LIST_CACHE[cacheKey] = { time: Date.now(), data: nextData }
-        this.setData({ ...nextData, loading: false })
-      })
-      .catch(() => {
-        this.setData({ loading: false, cloudOk: false })
-      })
+    return readCommunities(city, type).then(list => {
+      if (seq !== this._version) return
+      LIST_CACHE[cacheKey] = { time: Date.now(), list }
+      this._list = list
+      this.applyFilter()
+      this.setData({ loading: false })
+    }).catch(() => {
+      if (seq === this._version) this.setData({ loading: false, cloudOk: false })
+    })
   },
 
-  loadNewHouses(reset) {
-    if (!wx.cloud) return
-    if (this.data.loading) return
-    if (!reset && !this.data.newHasMore) return
-    const db = wx.cloud.database()
-    const city = this.data.cities[this.data.cityIndex]
+  async loadNewHouses(reset) {
+    if (this.data.loading || (!reset && !this.data.newHasMore)) return
+    const seq = this._version
     const page = reset ? 0 : this.data.newPage
     this.setData({ loading: true })
-    db.collection('houses').where({ city, category: '新房' })
-      .orderBy('created_at', 'desc')
-      .skip(page * 20).limit(20)
-      .get()
-      .then(res => {
-        const arr = res.data || []
-        this.setData({
-          newHouses: reset ? arr : this.data.newHouses.concat(arr),
-          newPage: page + 1,
-          newHasMore: arr.length === 20,
-          loading: false
-        })
+    try {
+      const db = wx.cloud.database()
+      const res = await db.collection('houses').where({ city: this.data.city, category: '新房' })
+        .orderBy('created_at', 'desc').skip(page * 20).limit(20).get()
+      if (seq !== this._version) return
+      const arr = res.data.map(h => ({ ...h, title: cities.clean(h.title) || cities.clean(h.address) || '新房楼盘' }))
+      this.setData({
+        newHouses: reset ? arr : this.data.newHouses.concat(arr),
+        newPage: page + 1, newHasMore: arr.length === 20, loading: false
       })
-      .catch(() => this.setData({ loading: false }))
+    } catch (_) {
+      if (seq === this._version) this.setData({ loading: false, cloudOk: false })
+    }
   },
 
   goCommunity(e) {
-    const name = e.currentTarget.dataset.name
-    const city = this.data.cities[this.data.cityIndex]
+    const name = cities.clean(e.currentTarget.dataset.name)
+    if (!name || !this._list.some(row => row._id === name)) return
+    const city = this.data.city
     const type = this.data.types[this.data.typeIndex].key
     wx.navigateTo({
       url: '/pages/houses/community/community?city=' + encodeURIComponent(city) +

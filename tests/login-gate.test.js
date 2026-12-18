@@ -25,6 +25,7 @@ function bootApp(user) {
     wx,
     getCurrentPages: () => [],
     require: name => {
+      if (name.endsWith('city-service.js')) return require('../utils/city-service')
       if (name.endsWith('auth.js')) return auth
       throw new Error('unexpected dependency ' + name)
     },

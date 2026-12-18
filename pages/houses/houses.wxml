@@ -23,28 +23,38 @@
     <view class="city-card animated" bindtap="openCityPanel">
       <view class="city-icon"><view class="ic ic-building"></view></view>
       <view class="city-body">
-        <view class="city-name">{{cities[cityIndex]}}</view>
-        <view class="city-arrow"><view class="ic ic-chevron ic-sm"></view>点击搜索 / 切换城市</view>
+        <view class="city-name">{{city}} <text wx:if="{{coverage}}" class="coverage-tag coverage-{{coverage.status}}">{{coverage.label}}</text></view>
+        <view class="city-arrow"><view class="ic ic-chevron ic-sm"></view>{{coverage ? '搜索 / 切换城市' : coverageError ? '加载失败，点击重试' : '正在获取城市开放情况…'}}</view>
       </view>
     </view>
 
+<view class="coverage-note coverage-{{coverage.status}}" wx:if="{{coverage && coverage.status !== 'open'}}">{{coverage.hint}}</view>
+
 <view class="city-mask" wx:if="{{showCityPanel}}" bindtap="closeCityPanel"></view>
 <view class="city-panel" wx:if="{{showCityPanel}}">
+  <view class="city-panel-header">
+    <view class="panel-title">选择城市{{stale ? '（上次统计）' : ''}}</view>
+    <view class="panel-close" bindtap="closeCityPanel">关闭</view>
+  </view>
   <view class="city-search-box">
     <view class="search-icon"><view class="ic ic-search"></view></view>
-    <input class="city-search-input" placeholder="输入城市名搜索，如: 太原" value="{{citySearch}}" bindinput="onCitySearch" focus="{{true}}" />
+    <input class="city-search-input" placeholder="输入城市名搜索" value="{{citySearch}}" bindinput="onCitySearch" />
     <view class="search-clear" wx:if="{{citySearch}}" catchtap="clearCitySearch"><view class="ic ic-close ic-sm"></view></view>
   </view>
   <scroll-view scroll-y class="city-list">
-    <view class="city-item {{item.idx === cityIndex ? 'city-item-active' : ''}}" wx:for="{{cityFiltered}}" wx:key="name"
-      data-idx="{{item.idx}}" bindtap="pickCity">
-      <text>{{item.name}}</text>
-      <view class="ic ic-check ic-sm" wx:if="{{item.idx === cityIndex}}"></view>
+    <view class="city-item {{item.name === city ? 'active' : ''}}" wx:for="{{cityFiltered}}" wx:key="name"
+      data-city="{{item.name}}" bindtap="pickCity">
+      <view class="city-info">
+        <view class="city-name">{{item.name}} <text class="current-city" wx:if="{{item.name === city}}">当前</text></view>
+        <view class="city-count" wx:if="{{item.houses}}">{{item.houses}} 条房源记录 · {{item.communities ? item.communities + ' 个评估小区' : '小区评估暂未开放'}}</view>
+      </view>
+      <text class="coverage-tag coverage-{{item.status}}">{{item.label}}</text>
     </view>
     <view class="city-empty" wx:if="{{!cityFiltered.length}}">未找到该城市</view>
   </scroll-view>
 </view>
 
+<block wx:if="{{coverage && coverage.status !== 'closed'}}">
 <view class="type-bar animated">
   <view wx:for="{{types}}" wx:key="key" class="type-chip {{typeIndex === index ? 'type-active' : ''}}"
     data-index="{{index}}" bindtap="onTypeChange">{{item.name}}</view>
@@ -54,11 +64,11 @@
   <view class="search-bar animated">
     <view class="search-box">
       <view class="search-icon"><view class="ic ic-search"></view></view>
-      <input class="search-input" placeholder="搜索{{cities[cityIndex]}}的小区名" value="{{keyword}}" bindinput="onKeyword" />
+      <input class="search-input" placeholder="搜索{{city}}的小区名" value="{{keyword}}" bindinput="onKeyword" />
     </view>
   </view>
 
-  <view class="count-bar animated" wx:if="{{communities.length}}">{{cities[cityIndex]}} · 共 {{communities.length}} 个小区{{fromCommDb ? '（小区库数据，暂无房源）' : ''}}</view>
+  <view class="count-bar animated" wx:if="{{communities.length}}">{{city}} · {{keyword ? '匹配' : '共'}} {{matchCount}} 个小区</view>
 
   <view class="cell animated" wx:for="{{communities}}" wx:key="_id" data-name="{{item._id}}" bindtap="goCommunity">
     <view class="cell-left">
@@ -74,14 +84,15 @@
     <view class="ic ic-arrow-right cell-arrow"></view>
   </view>
 
-  <view wx:if="{{!communities.length && !loading}}" class="empty-tip">
+  <view wx:if="{{!communities.length && !loading && cloudOk}}" class="empty-tip">
     <view class="empty-symbol"><view class="ic ic-building"></view></view>
-    该城市暂无小区数据
+    <view>{{keyword ? '没有找到相关小区，试试其他关键词' : '当前分类暂无可按小区浏览的房源'}}</view>
+    <view class="coverage-action" wx:if="{{!keyword && typeIndex === 0}}" data-index="3" bindtap="onTypeChange">查看新房楼盘 ›</view>
   </view>
 </block>
 
 <block wx:else>
-  <view class="count-bar animated" wx:if="{{newHouses.length}}">{{cities[cityIndex]}} · 新房楼盘</view>
+  <view class="count-bar animated" wx:if="{{newHouses.length}}">{{city}} · 新房楼盘</view>
   <view class="house-card animated" wx:for="{{newHouses}}" wx:key="_id" data-id="{{item._id}}" bindtap="goDetail">
     <view class="house-head">
       <view class="house-title">{{item.title}}</view>
@@ -98,13 +109,14 @@
       <view class="analyze-chip" data-id="{{item._id}}" catchtap="goAnalyze">分析</view>
     </view>
   </view>
-  <view wx:if="{{!newHouses.length && !loading}}" class="empty-tip">
+  <view wx:if="{{!newHouses.length && !loading && cloudOk}}" class="empty-tip">
     <view class="empty-symbol"><view class="ic ic-building"></view></view>
     该城市暂无新房数据
   </view>
 </block>
 
 <view wx:if="{{loading}}" class="load-tip">加载中...</view>
-<view wx:if="{{!cloudOk}}" class="load-tip">云数据库未连接，请检查权限设置</view>
+<view wx:if="{{!cloudOk}}" class="load-tip" bindtap="reload">房源加载失败，点击重试</view>
+</block>
 </view>
 </view>

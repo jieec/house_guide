@@ -39,6 +39,8 @@ function setup(clientOverrides = {}) {
   const source = fs.readFileSync(path.join(__dirname, '../pages/guide/guide.js'), 'utf8')
   vm.runInNewContext(source, { getApp: () => app, wx, Page: page => { definition = page },
     require: name => {
+      if (name.endsWith('city-service.js')) return require('../utils/city-service')
+      if (name.endsWith('community-search.js')) return require('../utils/community-search')
       if (name.endsWith('report-finance.js')) return require('../utils/report-finance')
       if (name.endsWith('valuation-client.js')) return client
       if (name.endsWith('valuation-result.js')) return { canExportValuation: value => !!(value && ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data'].includes(value.status)) }
@@ -343,7 +345,8 @@ test('guide integrates with real shared local fixtures for all six scenarios wit
   const actualClient = require('../utils/valuation-client')
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../pages/guide/guide.js'), 'utf8'), {
     getApp: () => app, wx, Page: value => { pageDefinition = value },
-    require: name => name.endsWith('report-finance.js') ? require('../utils/report-finance') : name.endsWith('valuation-client.js') ? actualClient : name.endsWith('valuation-result.js') ? require('../utils/valuation-result') : { exportReport: async () => ({ ok: true }) },
+    require: name => name.endsWith('community-search.js') ? require('../utils/community-search') :
+      name.endsWith('report-finance.js') ? require('../utils/report-finance') : name.endsWith('valuation-client.js') ? actualClient : name.endsWith('valuation-result.js') ? require('../utils/valuation-result') : { exportReport: async () => ({ ok: true }) },
     console, Date, setTimeout, clearTimeout, encodeURIComponent
   })
   const page = { ...pageDefinition, data: JSON.parse(JSON.stringify(pageDefinition.data)), setData(patch) { Object.assign(this.data, patch) } }

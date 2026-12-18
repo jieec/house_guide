@@ -733,56 +733,27 @@ textarea::placeholder {
   display: none !important;
 }
 
-/* AI 生成内容标识：深度合成合规展示 */
-.ai-generated-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 14rpx;
-  margin: 18rpx 0 24rpx;
-  padding: 18rpx 20rpx;
-  background: #FFF6E8;
-  border: 1rpx solid #E8CFA9;
-  border-radius: 18rpx;
-}
-
-.ai-generated-badge {
-  flex: 0 0 auto;
-  padding: 4rpx 12rpx;
-  border-radius: 8rpx;
-  background: #A8743F;
-  color: #FFFFFF;
-  font-family: var(--font-sans);
-  font-size: 20rpx;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0.5rpx;
-}
-
-.ai-generated-text {
-  flex: 1;
-  min-width: 0;
-  color: #755127;
-  font-family: var(--font-serif);
-  font-size: 23rpx;
-  line-height: 1.65;
-  letter-spacing: 0.3rpx;
-}
-
-.ai-generated-banner-compact {
-  margin: 12rpx 0 18rpx;
-  padding: 14rpx 16rpx;
-}
-
-.ai-generated-inline {
+/* 各入口使用相同的城市服务标识 */
+.coverage-tag {
   display: inline-block;
-  margin-top: 12rpx;
-  padding: 6rpx 14rpx;
-  border: 1rpx solid #E8CFA9;
-  border-radius: 8rpx;
-  background: #FFF6E8;
-  color: #8A5A2B;
-  font-family: var(--font-sans);
+  padding: 3rpx 12rpx;
+  border-radius: 10rpx;
   font-size: 22rpx;
+  line-height: 1.45;
   font-weight: 600;
-  line-height: 1.5;
+  letter-spacing: 0;
+  vertical-align: middle;
+  white-space: nowrap;
 }
+.coverage-open { color: #176653; background: #E5F5EF; }
+.coverage-partial { color: #8D510D; background: #FFF3DC; }
+.coverage-closed { color: #606373; background: #EFF0F4; }
+.coverage-note, .query-feedback {
+  margin-top: 16rpx;
+  padding: 16rpx 20rpx;
+  border-radius: 16rpx;
+  font-size: 25rpx;
+  line-height: 1.65;
+}
+.query-feedback { background: #F6F5FC; color: #5C567A; }
+.coverage-action { color: #554682; font-weight: 600; margin-left: 12rpx; }

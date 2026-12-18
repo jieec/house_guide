@@ -1,23 +1,12 @@
-function getCommDoc(city, community) {
-  return new Promise((resolve) => {
-    if (!wx.cloud || !community) {
-      resolve(null)
-      return
-    }
-    const norm = city ? String(city).replace(/市$/, '') : ''
-    const db = wx.cloud.database()
-    const tryQuery = (q) => db.collection('communities').where(q).limit(1).get()
-    const q1 = norm ? { city: norm, community } : { community }
-    tryQuery(q1).then(res => {
-      if (res.data && res.data.length) {
-        resolve(res.data[0])
-      } else {
-        tryQuery({ community }).then(res2 => {
-          resolve((res2.data && res2.data.length) ? res2.data[0] : null)
-        }).catch(() => resolve(null))
-      }
-    }).catch(() => resolve(null))
-  })
+const { clean, cityName } = require('./city-service.js')
+
+async function getCommDoc(city, community) {
+  const norm = cityName(city)
+  const name = clean(community)
+  if (!wx.cloud || !norm || !name) return null
+  const db = wx.cloud.database()
+  const result = await db.collection('communities').where({ city: norm, community: name }).limit(1).get()
+  return result.data[0] || null
 }
 
 function getRentAvg(city, community) {

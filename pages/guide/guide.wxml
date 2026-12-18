@@ -1,3 +1,4 @@
+<import src="../../components/community-search.wxml" />
 <!-- 全局固定背景 -->
 <image class="global-fixed-bg" src="/images/整体背景.jpg" mode="aspectFill"></image>
 
@@ -11,19 +12,10 @@
       </view>
     </view>
 
-    <view class="ai-generated-banner">
-      <text class="ai-generated-badge">AI生成</text>
-      <text class="ai-generated-text">本页评估与建议包含人工智能生成内容，仅供参考，请结合人工核实。</text>
-    </view>
-
     <view class="bg-orb orb-1"></view>
     <view class="bg-orb orb-2"></view>
 
-    <view class="demo-entry" wx:if="{{!demoMode}}">
-      <view class="demo-entry-copy">尚未连接云环境时，可使用虚构房产体验完整报告。</view>
-      <button class="demo-entry-button" bindtap="enterDemo">查看本地演示</button>
-    </view>
-    <view class="demo-banner" wx:else>
+    <view class="demo-banner" wx:if="{{demoMode}}">
       <view class="demo-banner-title">本地演示 · 全部数据为虚构样例</view>
       <view class="demo-banner-copy">未访问云数据库或真实模型，不作为购房依据。</view>
       <picker class="demo-scenario-picker" range="{{demoScenarios}}" range-key="label" value="{{demoScenarioIndex}}" bindchange="onDemoScenarioChange">
@@ -40,25 +32,15 @@
     <view class="location-row" bindtap="goLocation">
       <view>
         <view class="location-label">当前位置</view>
-        <view class="location-value" wx:if="{{location && location.city}}">{{location.province}} {{location.city}} {{location.district}}</view>
+        <view class="location-value" wx:if="{{location && location.city}}">{{locationTitle}} <text wx:if="{{coverage && !demoMode}}" class="coverage-tag coverage-{{coverage.status}}">{{coverage.label}}</text></view>
         <view class="location-empty" wx:else>请先选择省 / 市 / 区</view>
       </view>
       <view class="change"><text>修改</text><view class="ic ic-arrow-right"></view></view>
     </view>
-    <view class="search-box">
-      <view class="search-icon"><view class="ic ic-search"></view></view>
-      <input class="search-input" value="{{keyword}}" placeholder="输入小区名称" bindinput="onKeyword" />
-      <text class="searching" wx:if="{{searching}}">查询中</text>
-    </view>
-    <view class="search-results" wx:if="{{searchResults.length}}">
-      <view class="search-item" wx:for="{{searchResults}}" wx:key="_id" data-index="{{index}}" bindtap="pickCommunity">
-        <view class="search-name">{{item.community}}</view>
-        <view class="search-address">{{item.displayAddress}}</view>
-      </view>
-    </view>
+    <template is="communitySearch" data="{{city, coverage, coverageError, demoMode, keyword, searching, searchError, searchEmpty, searchResults}}" />
   </view>
 
-  <view class="empty-state" wx:if="{{!selectedCommunity && !loading}}">
+  <view class="empty-state" wx:if="{{!selectedCommunity && !loading && !keyword && (demoMode || (coverage && coverage.status === 'open'))}}">
     <image class="empty-house" src="../../images/house.png" mode="aspectFit"></image>
     <view class="empty-icon"><view class="ic ic-home"></view></view>
     <view class="empty-title">选择小区后自动生成分析</view>
@@ -67,10 +49,7 @@
 
   <block wx:if="{{selectedCommunity || loading}}">
     <view class="report-head">
-      <view>
-        <view class="report-name">{{selectedCommunity.community}}</view>
-        <view class="report-meta">{{dataStatus}} · 更新 {{updatedAt}}</view>
-      </view>
+      <view class="report-name">{{selectedCommunity.community}}</view>
       <view class="reload" bindtap="reloadReport">刷新</view>
     </view>
     <block wx:if="{{!loading}}">
@@ -188,10 +167,6 @@
           <view class="score-tile"><view class="metric-label">自住参考</view><view class="score-tile-number">{{report.advice.selfuse.totalScore}}<text>分</text></view><view class="score-tile-level">{{report.advice.selfuse.level}}</view></view>
         </view>
         <view class="section-title">自动购置建议</view>
-        <view class="ai-generated-banner ai-generated-banner-compact">
-          <text class="ai-generated-badge">AI生成</text>
-          <text class="ai-generated-text">以下评分与购置建议包含人工智能生成内容，仅供参考，请结合人工核实。</text>
-        </view>
         <view class="score-explainer">各用途按自身满分折算为百分制。环图展示分项占比，进度条展示该用途的适配分。</view>
 
         <!-- 维度一：投资 -->
@@ -328,7 +303,7 @@
           </view>
         </view>
 
-        <view class="notice">以上评分与建议包含AI生成（人工智能生成）内容，由后台数据和模型自动生成，仅作为筛选参考；成交、产权、学区和贷款条件仍需线下核实。</view>
+        <view class="notice">评分仅供筛选参考。购房前请核实实际成交价、产权状况、入学资格和贷款条件。</view>
       </view>
 
       <view wx:if="{{activeTab === 3}}">
@@ -354,12 +329,6 @@
           </view>
         </view>
         </block>
-        <view class="section-title">后台数据完整性</view>
-        <view class="audit-card {{report.missing.length ? 'warn' : 'ok'}}">
-          <view class="audit-title">{{report.missing.length ? '发现缺失字段' : '本报告字段完整'}}</view>
-          <view class="tags" wx:if="{{report.missing.length}}"><text class="missing-tag" wx:for="{{report.missing}}" wx:key="*this">{{item}}</text></view>
-          <view class="audit-text" wx:else>基本信息、价格和建议所需数据均已从后台取得。</view>
-        </view>
       </view>
     </block>
   </block>

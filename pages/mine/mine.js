@@ -1,4 +1,5 @@
 const app = getApp()
+const cities = require('../../utils/city-service.js')
 const auth = require('../../utils/auth.js')
 
 Page({
@@ -13,11 +14,19 @@ Page({
   onShow() {
     const cached = auth.getUser()
     if (cached) app.globalData.user = cached
+    const loc = cities.normalizeLocation(app.globalData.location)
     this.setData({
-      location: app.globalData.location,
+      location: loc,
+      locationTitle: cities.locationTitle(loc),
+      coverage: null,
       records: wx.getStorageSync('records') || [],
       user: cached || app.globalData.user || null
     })
+    if (loc) {
+      cities.loadCoverage().then(({ counts }) => {
+        if (this.data.location?.city === loc.city) this.setData({ coverage: cities.coverageFor(loc.city, counts) })
+      }).catch(() => {})
+    }
     this.checkPrivacy()
   },
   checkPrivacy() {

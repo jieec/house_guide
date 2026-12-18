@@ -2,30 +2,44 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { toValuationView } = require('../utils/valuation-result')
 
-const root = path.join(__dirname, '..')
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 
-test('guide page labels AI-generated valuation and advice near the content', () => {
-  const wxml = fs.readFileSync(path.join(root, 'pages/guide/guide.wxml'), 'utf8')
-  assert.ok(wxml.includes('AI生成'))
-  assert.ok(wxml.includes('人工智能生成'))
-  assert.ok((wxml.match(/AI生成/g) || []).length >= 2)
-  assert.ok(wxml.includes('以下评分与购置建议包含人工智能生成内容'))
-  assert.ok(wxml.includes('以上评分与建议包含AI生成（人工智能生成）内容'))
+test('both valuation pages delegate disclosure to a single shared result panel', () => {
+  for (const file of ['pages/guide/guide.wxml', 'pages/houses/analyze/analyze.wxml']) {
+    const wxml = read(file)
+    assert.equal((wxml.match(/<valuation-panel\b/g) || []).length, 1)
+    assert.doesNotMatch(wxml, /ai-generated-|AI\s*生成|人工智能生成/)
+  }
+  assert.match(read('pages/guide/guide.wxml'), /产权状况、入学资格和贷款条件/)
 })
 
-test('single-property analysis labels the valuation section and result panel', () => {
-  const wxml = fs.readFileSync(path.join(root, 'pages/houses/analyze/analyze.wxml'), 'utf8')
-  assert.ok(wxml.includes('AI生成'))
-  assert.ok(wxml.includes('人工智能生成'))
-  assert.ok(wxml.includes('以下估价与建议含人工智能生成内容'))
-  assert.ok(wxml.includes('<valuation-panel'))
+test('one visible badge is scoped to the result heading, outside loading and error states', () => {
+  const panel = read('components/valuation-panel/index.wxml')
+  assert.equal((panel.match(/AI\s*生成/g) || []).length, 1)
+  assert.match(panel, /<block wx:elif="{{view}}">[\s\S]*?valuation-heading[\s\S]*?wx:if="{{view.showAiLabel}}" class="valuation-ai-label">含 AI 生成内容/)
 })
 
-test('valuation panel and PDF layout retain AI-generated labels', () => {
-  const panel = fs.readFileSync(path.join(root, 'components/valuation-panel/index.wxml'), 'utf8')
-  assert.ok(panel.includes('AI生成'))
-  assert.ok(panel.includes('本估价含人工智能生成内容'))
-  const layout = fs.readFileSync(path.join(root, 'utils/valuation-layout.js'), 'utf8')
-  assert.ok(layout.includes('AI生成'))
+for (const type of ['house', 'community']) {
+  test(type + ' distinguishes a model price, model commentary and a pure rule result', () => {
+    const base = { target: { type }, effectiveSource: 'rule', baselineUnitPrice: 20000, effectiveUnitPrice: 20000 }
+    const view = fields => toValuationView({ ...base, ...fields })
+    const model = { status: 'model_estimate', effectiveSource: 'model' }
+    assert.equal(view(model).showAiLabel, true)
+    assert.equal(view({ ...model, isDemo: true }).showAiLabel, false)
+    for (const status of ['rule_only', 'insufficient_data', 'processing', 'failed']) {
+      assert.equal(view({ status, summary: '按规则测算' }).showAiLabel, false)
+    }
+    const review = { status: 'needs_review', modelUnitPrice: 20000 }
+    assert.equal(view(review).showAiLabel, false)
+    assert.equal(view({ ...review, modelUnitPrice: 21000 }).showAiLabel, true)
+    const mixed = view({ ...review, modelEstimate: { buyerAdvice: '建议对比同户型成交价。' } })
+    assert.equal(mixed.showAiLabel, true)
+    assert.equal(mixed.sourceLabel, '按估价规则测算')
+  })
+}
+
+test('PDF layout retains its existing AI-generated label', () => {
+  assert.ok(read('utils/valuation-layout.js').includes('AI生成'))
 })

@@ -1,5 +1,4 @@
 <view class="valuation-panel">
-  <view wx:if="{{view}}" class="valuation-ai-label">AI生成 · 本估价含人工智能生成内容，仅供参考，请结合人工核实</view>
   <view wx:if="{{loading}}" class="valuation-state">正在生成估价，请稍候…</view>
   <view wx:elif="{{error}}" class="valuation-state valuation-error">
     <view>估价未完成</view><view class="valuation-copy">{{error}}</view>
@@ -7,11 +6,17 @@
   </view>
   <block wx:elif="{{view}}">
     <view wx:if="{{view.isDemo}}" class="valuation-demo">{{view.demoLabel}}</view>
-    <view class="valuation-heading"><text>{{view.title}}</text><text class="valuation-status">{{view.statusLabel}}</text></view>
+    <view class="valuation-heading">
+      <view class="valuation-title">
+        <text>{{view.title}}</text>
+        <text wx:if="{{view.showAiLabel}}" class="valuation-ai-label">含 AI 生成内容</text>
+      </view>
+      <text class="valuation-status">{{view.statusLabel}}</text>
+    </view>
     <view class="valuation-primary">
       <view class="valuation-label">{{view.hasTotal ? '房屋参考总价' : '参考单价'}}</view>
       <view class="valuation-number">{{view.hasTotal ? view.totalPrice : view.effectivePrice}}<text class="valuation-unit">{{view.hasTotal ? ' 万元' : ' 元/㎡'}}</text></view>
-      <view class="valuation-copy"><text wx:if="{{view.hasTotal}}">{{view.effectivePrice}} 元/㎡ · </text>{{view.areaLabel}} · {{view.sourceLabel}}</view>
+      <view class="valuation-copy"><text wx:if="{{view.hasTotal}}">{{view.effectivePrice}} 元/㎡ · </text>{{view.areaLabel}} · {{view.sourceLabel}}<text wx:if="{{view.showAiLabel}}">，仅供参考</text></view>
       <view wx:if="{{view.quotedPrice}}" class="valuation-asking">本套挂牌 <text wx:if="{{view.quotedTotal}}">约 {{view.quotedTotal}} 万元 · </text>{{view.quotedPrice}} 元/㎡</view>
     </view>
     <view wx:if="{{view.priceInsight}}" class="valuation-insight">{{view.priceInsight}}</view>

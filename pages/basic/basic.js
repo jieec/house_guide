@@ -1,9 +1,18 @@
 const app = getApp()
+const cities = require('../../utils/city-service.js')
+const lookup = require('../../utils/community-search.js')
 const reportExport = require('../../utils/report-export.js')
 const cf = require('../../utils/commfetch.js')
 const businessCompetitors = require('../../utils/business-competitors.js')
 
 const reportFinance = require('../../utils/report-finance.js')
+
+function emptyForm() {
+  return {
+    areaRank: '', traffic: '', school: '', competitors: '', avgPrice: '', recentDealPrice: '',
+    recentDealVolume: '', historyPrice: '', historyDealCount: '', age: '', tax: '', area: ''
+  }
+}
 
 Page({
   ...reportFinance.pageMethods,
@@ -16,81 +25,83 @@ Page({
     communityName: '',
     autoFilled: false,
     fillNote: '',
-    form: {
-      areaRank: '',
-      traffic: '',
-      school: '',
-      competitors: '',
-      avgPrice: '',
-      recentDealPrice: '',
-      recentDealVolume: '',
-      historyPrice: '',
-      historyDealCount: '',
-      age: '',
-      tax: '',
-      area: ''
-    }
+    form: emptyForm(),
+    coverage: null,
+    coverageError: false
   },
   onShow() {
-    const saved = wx.getStorageSync('basic')
-    if (saved) {
-      this.setData({ form: saved })
+    this._disposed = false
+    const loc = cities.normalizeLocation(app.globalData.location)
+    const city = loc ? loc.city : ''
+    const scope = cities.scope(loc)
+    if (scope !== this._scope) {
+      this._scope = scope
+      this._fillSeq = (this._fillSeq || 0) + 1
+      lookup.reset(this)
+      this.setData({
+        city, keyword: '', communityName: '', coverage: null, coverageError: false,
+        autoFilled: false, fillNote: '', form: wx.getStorageSync('basic') || emptyForm(),
+        ...reportFinance.initialFinance()
+      })
+      this.refreshBudgetScope()
     }
-    const loc = app.globalData.location
-    if (loc && loc.city) {
-      const city = String(loc.city).replace(/市$/, '')
-      this.setData({ city })
-      if (loc.community && !this.data.autoFilled) {
-        this.autoFill(loc.community)
-      }
-    }
-    this.refreshBudgetScope()
+    if (city) return this.loadCoverage()
   },
+  async loadCoverage() {
+    const city = this.data.city
+    this.setData({ coverageError: false })
+    try {
+      const { counts } = await cities.loadCoverage()
+      if (this._disposed || city !== this.data.city) return
+      const coverage = cities.coverageFor(city, counts)
+      this.setData({ coverage })
+      if (coverage.status !== 'open') {
+        lookup.reset(this)
+        this._fillSeq++
+        this.setData({ keyword: '', communityName: '', autoFilled: false })
+        return
+      }
+      const loc = cities.normalizeLocation(app.globalData.location)
+      if (loc && loc.community && !this.data.keyword && !this.data.communityName) this.autoFill(loc.community)
+    } catch (_) {
+      if (!this._disposed && city === this.data.city) this.setData({ coverageError: true })
+    }
+  },
+  goLocation() { wx.navigateTo({ url: '/pages/location/location' }) },
+  onUnload() { this._disposed = true },
   onInput(e) {
     const field = e.currentTarget.dataset.field
     this.setData({ ['form.' + field]: e.detail.value })
     this.refreshBudgetScope()
   },
   onKeyword(e) {
-    const kw = e.detail.value
-    this.setData({ keyword: kw })
+    lookup.reset(this)
+    const keyword = this.data.coverage?.status === 'open' ? cities.clean(e.detail.value) : ''
+    this._fillSeq++
+    if (this.data.communityName && this.data.communityName !== keyword) {
+      this.setData({ form: emptyForm(), communityName: '', fillNote: '', autoFilled: false, ...reportFinance.initialFinance() })
+    }
+    this.setData({ keyword })
     this.refreshBudgetScope()
-    if (!kw) {
-      this.setData({ searchResults: [] })
-      return
-    }
-    if (!this.data.city) {
-      wx.showToast({ title: '请先在首页设置定位', icon: 'none' })
-      return
-    }
-    const db = wx.cloud.database()
-    this.setData({ searching: true })
-    db.collection('communities')
-      .where({ city: this.data.city, community: db.RegExp({ regexp: kw, options: 'i' }) })
-      .limit(10)
-      .get()
-      .then(res => this.setData({ searchResults: res.data || [], searching: false }))
-      .catch(() => this.setData({ searchResults: [], searching: false }))
+    if (keyword) lookup.search(this)
+    return keyword
   },
+  retrySearch() { return lookup.search(this) },
   pickCommunity(e) {
-    const name = e.currentTarget.dataset.name
-    this.setData({ keyword: name, searchResults: [] })
-    this.autoFill(name)
+    const item = lookup.selected(this, e)
+    if (!item) return
+    lookup.reset(this)
+    return this.autoFill(item.community)
   },
   autoFill(name) {
     const city = this.data.city
-    if (!city) {
-      wx.showToast({ title: '请先在首页设置定位', icon: 'none' })
-      return
-    }
-    if (this.data.communityName && name !== this.data.communityName) {
-      this.setData(reportFinance.initialFinance())
-    }
-    this.setData({ communityName: name, autoFilled: false })
+    if (!city || !cities.clean(name) || this.data.coverage?.status !== 'open') return
+    const seq = ++this._fillSeq
+    this.setData({ communityName: name, keyword: name, autoFilled: false })
     this.refreshBudgetScope()
     const loc = app.globalData.location || {}
-    Promise.all([cf.getCommDoc(city, name), this.getListStats(city, name)]).then(async ([doc, stats]) => {
-      if (city !== this.data.city || name !== this.data.communityName) return
+    return Promise.all([cf.getCommDoc(city, name), this.getListStats(city, name)]).then(async ([doc, stats]) => {
+      if (this._disposed || seq !== this._fillSeq) return
       const f = { ...this.data.form }
       let filled = false
       if (doc) {
@@ -108,6 +119,7 @@ Page({
         } catch (_) {
           f.competitors = ''
         }
+        if (this._disposed || seq !== this._fillSeq) return
         if (price.price) {
           f.avgPrice = price.price
           f.historyPrice = f.historyPrice || price.price
@@ -135,6 +147,10 @@ Page({
       this.refreshBudgetScope()
       if (!filled) {
         wx.showToast({ title: '云端暂无该小区数据，请手动填写', icon: 'none' })
+      }
+    }).catch(() => {
+      if (!this._disposed && seq === this._fillSeq) {
+        wx.showToast({ title: '小区资料加载失败，请重新选择', icon: 'none' })
       }
     })
   },

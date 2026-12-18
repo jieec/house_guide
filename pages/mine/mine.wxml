@@ -51,8 +51,8 @@
 <view class="card animated">
   <view class="card-title">当前定位</view>
   <block wx:if="{{location && location.city}}">
-    <view class="loc-line">{{location.province}} {{location.city}} {{location.district}}</view>
-    <view class="loc-line2">{{location.estate}} {{location.buildingCount}}栋 {{location.community}}</view>
+    <view class="loc-line">{{locationTitle}} <text wx:if="{{coverage}}" class="coverage-tag coverage-{{coverage.status}}">{{coverage.label}}</text></view>
+    <view class="loc-line2" wx:if="{{location.estate || location.community || location.buildingCount}}">{{location.estate}} {{location.buildingCount ? location.buildingCount + '栋' : ''}} {{location.community}}</view>
   </block>
   <view wx:else class="loc-empty">尚未选择定位</view>
   <view class="btn-ghost" bindtap="goLocation">选择/修改定位</view>

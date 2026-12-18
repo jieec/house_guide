@@ -35,7 +35,7 @@ function toValuationView(report) {
     description: [clean(item.date), positive(item.areaSqm) ? item.areaSqm + ' ㎡' : '',
       positive(item.bedrooms) ? item.bedrooms + ' 室' : '', clean(item.floor)].filter(Boolean).join(' · ')
   }))
-  return {
+  const view = {
     factors, priceInsight: insight ? clean(insight.value) : '',
     status: report.status, statusLabel: STATUS_LABELS[report.status] || '状态待核实',
     isDemo: report.isDemo === true, demoLabel: report.demoLabel || '演示数据 · 本地模拟响应，非真实模型估价',
@@ -59,5 +59,13 @@ function toValuationView(report) {
     fallbackLabel: FALLBACK_LABELS[report.fallbackReason] || (report.fallbackReason ? '模型暂不可用，结果来源请以当前标识为准。' : ''),
     generatedAt: report.generatedAt ? formatTime(report.generatedAt) : ''
   }
+  // 即使最终价格按规则测算，卡片也可能展示模型给出的对比价或分析意见。
+  const hasModelOutput = report.status === 'model_estimate' || report.status === 'needs_review'
+  const usesModelPrice = report.effectiveSource === 'model' && positive(report.effectiveUnitPrice)
+  view.showAiLabel = !view.isDemo && hasModelOutput && Boolean(
+    usesModelPrice || view.showComparison || view.candidateRangeLabel ||
+    view.summary || view.buyerAdvice || view.disposalAdvice
+  )
+  return view
 }
 module.exports = { READY_STATUSES, STATUS_LABELS, FIELD_LABELS, KIND_LABELS, FALLBACK_LABELS, formatPrice, canExportValuation, toValuationView }

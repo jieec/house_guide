@@ -1,3 +1,4 @@
+<import src="../../components/community-search.wxml" />
 <!-- 全局固定背景 -->
 <image class="global-fixed-bg" src="/images/整体背景.jpg" mode="aspectFill"></image>
 
@@ -14,24 +15,16 @@
 
 <view class="card animated" style="animation-delay: 0.05s">
   <view class="card-title">小区信息</view>
-  <view class="card-sub">输入小区名自动抓取全部信息，你只需要填这一项</view>
+  <view class="card-sub">选择小区可自动填充已收录的资料，也可手动填写</view>
   <view class="form-row">
     <view class="form-label">城市</view>
-    <view class="form-input city-view">{{city || '请先在首页设置定位'}}</view>
+    <view class="form-input city-view" bindtap="goLocation">{{city || '选择城市'}} <text wx:if="{{coverage}}" class="coverage-tag coverage-{{coverage.status}}">{{coverage.label}}</text> ›</view>
   </view>
-  <view class="search-box">
-    <view class="search-icon"><view class="ic ic-search"></view></view>
-    <input class="search-input" placeholder="输入小区名搜索，如: 华发新城" value="{{keyword}}" bindinput="onKeyword" />
-  </view>
-  <view class="search-tip" wx:if="{{searching}}">搜索中...</view>
-  <view class="result-item" wx:for="{{searchResults}}" wx:key="_id" data-name="{{item.community}}" bindtap="pickCommunity">
-    <view class="result-name">{{item.community}}</view>
-    <view class="result-sub" wx:if="{{item.summary}}">{{item.summary}}</view>
-  </view>
+    <template is="communitySearch" data="{{city, coverage, coverageError, keyword, searching, searchError, searchEmpty, searchResults}}" />
   <view class="auto-banner" wx:if="{{autoFilled}}">
     <view class="auto-banner-head">
       <view class="ic ic-check"></view>
-      <text>已自动填充「{{communityName}}」的全部信息<text class="auto-note" wx:if="{{fillNote}}">（{{fillNote}}）</text></text>
+      <text>已自动填充「{{communityName}}」的已收录信息<text class="auto-note" wx:if="{{fillNote}}">（{{fillNote}}）</text></text>
     </view>
     <view class="auto-note">下方字段可手动修正</view>
   </view>

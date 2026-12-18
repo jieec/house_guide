@@ -1,0 +1,23 @@
+<template name="communitySearch">
+  <block wx:if="{{demoMode || (coverage && coverage.status === 'open')}}">
+    <view class="search-box">
+      <view class="search-icon"><view class="ic ic-search"></view></view>
+      <input class="search-input" value="{{keyword || ''}}" placeholder="{{demoMode ? '搜索演示小区' : '搜索' + city + '的小区名称'}}" bindinput="onKeyword" />
+      <text class="searching" wx:if="{{searching}}">查询中</text>
+    </view>
+    <view class="query-feedback" wx:if="{{searchError}}" bindtap="retrySearch">小区加载失败，点击重试</view>
+    <view class="query-feedback" wx:elif="{{searchEmpty}}">没有找到相关小区，试试其他关键词</view>
+    <view class="search-results" wx:if="{{searchResults.length}}">
+      <view class="search-item result-item" wx:for="{{searchResults}}" wx:key="_id" data-index="{{index}}" bindtap="pickCommunity">
+        <view class="search-name result-name">{{item.community}}</view>
+        <view class="search-address result-sub">{{item.displayAddress}}</view>
+      </view>
+    </view>
+  </block>
+  <view class="query-feedback" wx:elif="{{!city}}" bindtap="goLocation">请先选择城市，再搜索小区<text class="coverage-action">去选择 ›</text></view>
+  <view class="query-feedback" wx:elif="{{coverageError}}" bindtap="loadCoverage">城市数据加载失败，点击重试</view>
+  <view class="query-feedback" wx:elif="{{!coverage}}">正在获取城市开放情况…</view>
+  <view class="coverage-note coverage-{{coverage.status}}" wx:else bindtap="goLocation">
+    {{coverage.hint}}<text class="coverage-action">切换城市 ›</text>
+  </view>
+</template>

@@ -1,5 +1,26 @@
 const auth = require('./utils/auth.js')
 
+const cities = require('./utils/city-service.js')
+
+// 切换关注对象时保留旧草稿，避免将原城市的估价、贷款等带到新房源。
+function switchDrafts(previous, next) {
+  const from = cities.scope(previous)
+  const to = cities.scope(next)
+  if (from === to) return
+  const keys = ['basic', 'analysis', 'conclusion', 'finance', 'risk']
+  const current = {}
+  for (const key of keys) {
+    const data = wx.getStorageSync(key)
+    if (data) current[key] = data
+  }
+  if (Object.keys(current).length) wx.setStorageSync('drafts:' + from, current)
+  const restored = wx.getStorageSync('drafts:' + to) || {}
+  for (const key of keys) {
+    if (restored[key]) wx.setStorageSync(key, restored[key])
+    else if (current[key]) wx.removeStorageSync(key)
+  }
+}
+
 App({
   globalData: {
     location: null,
@@ -19,7 +40,7 @@ App({
       })
     }
     const loc = wx.getStorageSync('location')
-    if (loc) this.globalData.location = loc
+    if (loc) this.globalData.location = cities.normalizeLocation(loc)
     const user = this.readCachedUser()
     if (user) this.globalData.user = user
   },
@@ -73,13 +94,15 @@ App({
   },
 
   setLocation(loc) {
-    this.globalData.location = loc
-    wx.setStorageSync('location', loc)
+    const next = cities.normalizeLocation(loc)
+    if (!next) return
+    switchDrafts(this.globalData.location, next)
+    this.globalData.location = next
+    wx.setStorageSync('location', next)
   },
 
   setCity(city) {
-    if (!this.globalData.location) this.globalData.location = {}
-    this.globalData.location.city = city
-    wx.setStorageSync('location', this.globalData.location)
+    if (this.globalData.location && this.globalData.location.city === cities.cityName(city)) return
+    this.setLocation({ city })
   }
 })

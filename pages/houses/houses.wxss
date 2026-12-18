@@ -120,7 +120,7 @@
   right: 0;
   bottom: 0;
   background: rgba(55, 44, 87, 0.4);
-  z-index: 99;
+  z-index: 1100;
   animation: fadeIn 0.3s ease;
 }
 
@@ -136,7 +136,7 @@
   right: 0;
   background: #FFFFFF;
   border-radius: 30rpx 30rpx 0 0;
-  z-index: 100;
+  z-index: 1101;
   max-height: 70vh;
   display: flex;
   flex-direction: column;
@@ -218,10 +218,17 @@
 }
 
 .city-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 24rpx;
+  height: 48vh;
+  box-sizing: border-box;
+  padding: 0 24rpx calc(24rpx + env(safe-area-inset-bottom));
 }
+
+.city-info { min-width: 0; flex: 1; margin-right: 10rpx; }
+.city-count { font-size: 22rpx; line-height: 1.6; margin-top: 3rpx; color: #706C88; }
+.current-city { font-size: 21rpx; font-weight: 400; color: #62548E; }
+.coverage-note { margin: 0 0 18rpx; }
+.empty-tip .coverage-action { margin: 14rpx 0 0; }
+.city-search-box { background: #F6F5FC; border-radius: 20rpx; margin: 14rpx 24rpx; }
 
 .city-item {
   display: flex;
