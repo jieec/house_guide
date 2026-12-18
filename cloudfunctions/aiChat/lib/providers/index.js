@@ -4,7 +4,7 @@ const { completeJSON, modelError } = require('./deepseek')
 async function generateEstimate({ context, baseline, knowledge = [], config = {}, apiKey, remainingMs }, transport) {
   const provider = config.provider || 'deepseek'
   if (provider !== 'deepseek') throw modelError('MODEL_CONFIG_ERROR', '暂不支持该模型供应商')
-  const model = config.model || 'deepseek-chat'
+  const model = config.model || 'deepseek-flash'
   if (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model)) {
     throw modelError('MODEL_CONFIG_ERROR', '模型名称配置无效')
   }

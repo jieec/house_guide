@@ -12,6 +12,7 @@ function database(response, error) {
 }
 
 test('missing config gets conservative defaults without legacy prose constraints', async () => {
+  assert.equal(DEFAULTS.model, 'deepseek-flash')
   const missing = Object.assign(new Error('document with _id main does not exist'), { errCode: -1 })
   assert.deepEqual(await loadConfig(database(null, missing)), { ...DEFAULTS, rules: {} })
   const config = await loadConfig(database({ data: { system_prompt: '两段300字', style_rules: '必须使用既有价格' } }))

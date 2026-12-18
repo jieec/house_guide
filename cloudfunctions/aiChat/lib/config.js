@@ -1,6 +1,6 @@
 const DEFAULTS = Object.freeze({
   provider: 'deepseek',
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   temperature: 0.2,
   maxTokens: 2500,
   requestBudgetMs: 25000,

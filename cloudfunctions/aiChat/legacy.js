@@ -172,7 +172,7 @@ return async (event) => {
     const r = await postJSON('https://api.deepseek.com/chat/completions', {
       'Authorization': 'Bearer ' + key
     }, {
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       messages,
       temperature: 0.6,
       max_tokens: 600
@@ -189,7 +189,7 @@ return async (event) => {
         const r2 = await postJSON('https://api.deepseek.com/chat/completions', {
           'Authorization': 'Bearer ' + key
         }, {
-          model: 'deepseek-chat',
+          model: 'deepseek-flash',
           messages: [
             { role: 'system', content: '你是文字编辑。把下面的分析压缩成 180~300 个汉字（含标点），只保留两段：第一段第一句必须保留评估价数字和核心依据，第二段保留明确判断、下一步动作和最后结论。删除税费、贷款、学区等次要信息，不要用列表、标题或 Markdown，保持平实口吻，直接输出正文。' },
             { role: 'user', content }
