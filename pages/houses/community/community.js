@@ -1,4 +1,4 @@
-const share = require('../../utils/share.js')
+const share = require('../../../utils/share.js')
 
 Page({
   data: {

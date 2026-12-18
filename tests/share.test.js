@@ -34,8 +34,13 @@ test('share pages expose both onShareAppMessage and onShareTimeline', () => {
     'finance/finance'
   ]
   for (const page of pages) {
-    const source = fs.readFileSync(path.join(root, 'pages', page + '.js'), 'utf8')
+    const file = path.join(root, 'pages', page + '.js')
+    const source = fs.readFileSync(file, 'utf8')
     assert.match(source, /onShareAppMessage\(\)/, page + ' missing onShareAppMessage')
     assert.match(source, /onShareTimeline\(\)/, page + ' missing onShareTimeline')
+    for (const match of source.matchAll(/require\(['"](\.[^'"]+)['"]\)/g)) {
+      const target = path.resolve(path.dirname(file), match[1])
+      assert.ok(fs.existsSync(target) || fs.existsSync(target + '.js'), page + ' has invalid require ' + match[1])
+    }
   }
 })
