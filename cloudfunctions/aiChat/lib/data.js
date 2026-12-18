@@ -12,6 +12,13 @@ function error(code, message) {
   return Object.assign(new Error(message), { code })
 }
 
+function firstPresent() {
+  for (let i = 0; i < arguments.length; i++) {
+    if (arguments[i] !== undefined && arguments[i] !== null) return arguments[i]
+  }
+  return undefined
+}
+
 function scalar(value) {
   if (value && typeof value === 'object') {
     for (const key of ['$numberInt', '$numberLong', '$numberDouble', '$numberDecimal', '$date']) {
@@ -243,11 +250,11 @@ function residentialDetails(row) {
   // defaults from the target, the community summary, or listing free text.
   const result = {}
   const choices = [
-    ['structure', row.structure ?? row.buildingStructure ?? row.building_structure, ['砖木', '砖木结构', '砖混', '砖混结构', '钢筋混凝土', '钢筋混凝土结构']],
-    ['managementGrade', row.managementGrade ?? row.management_grade, ['完善', '较完善', '一般', '无']],
-    ['streetNoise', row.streetNoise ?? row.street_noise, ['不临街安静', '临街不安静']],
-    ['layoutQuality', row.layoutQuality ?? row.layout_quality, ['合理', '不合理']],
-    ['roofType', row.roofType ?? row.roof_type, ['坡屋面', '坡屋顶', '平屋面', '平屋顶']]
+    ['structure', firstPresent(row.structure, row.buildingStructure, row.building_structure), ['砖木', '砖木结构', '砖混', '砖混结构', '钢筋混凝土', '钢筋混凝土结构']],
+    ['managementGrade', firstPresent(row.managementGrade, row.management_grade), ['完善', '较完善', '一般', '无']],
+    ['streetNoise', firstPresent(row.streetNoise, row.street_noise), ['不临街安静', '临街不安静']],
+    ['layoutQuality', firstPresent(row.layoutQuality, row.layout_quality), ['合理', '不合理']],
+    ['roofType', firstPresent(row.roofType, row.roof_type), ['坡屋面', '坡屋顶', '平屋面', '平屋顶']]
   ]
   for (const [key, raw, allowed] of choices) {
     const value = scalar(raw)
@@ -255,8 +262,8 @@ function residentialDetails(row) {
     const category = key === 'streetNoise' ? value.replace(/[\s，,、]/g, '') : value.trim()
     if (allowed.includes(category)) result[key] = category
   }
-  const hasBasement = scalar(row.hasBasement ?? row.has_basement)
-  const privateYard = scalar(row.privateYard ?? row.private_yard)
+  const hasBasement = scalar(firstPresent(row.hasBasement, row.has_basement))
+  const privateYard = scalar(firstPresent(row.privateYard, row.private_yard))
   if (typeof hasBasement === 'boolean') result.hasBasement = hasBasement
   if (typeof privateYard === 'boolean') result.privateYard = privateYard
   return result

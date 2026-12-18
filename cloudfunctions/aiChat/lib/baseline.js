@@ -25,8 +25,8 @@ const FEATURE_WEIGHTS = { floor: 0.30, parking: 0.15, location: 0.55, max: 0.05 
 
 function floorPositionScore(target) {
   const attributes = target && target.attributes || {}
-  const explicitFloor = /^第?(-?\d{1,3})(?:层)?$/.exec(String(attributes.floor ?? '').trim())
-  const explicitTotal = /^共?(\d{1,3})(?:层)?$/.exec(String(attributes.totalFloors ?? '').trim())
+  const explicitFloor = /^第?(-?\d{1,3})(?:层)?$/.exec(String(attributes.floor === undefined || attributes.floor === null ? '' : attributes.floor).trim())
+  const explicitTotal = /^共?(\d{1,3})(?:层)?$/.exec(String(attributes.totalFloors === undefined || attributes.totalFloors === null ? '' : attributes.totalFloors).trim())
   const floor = explicitFloor ? Number(explicitFloor[1]) : null
   const totalFloor = explicitTotal ? Number(explicitTotal[1]) : null
   if (!floor || !totalFloor || floor > totalFloor) return { score: 0, floor, totalFloor }
