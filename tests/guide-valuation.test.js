@@ -42,6 +42,8 @@ function setup(clientOverrides = {}) {
       if (name.endsWith('city-service.js')) return require('../utils/city-service')
       if (name.endsWith('community-search.js')) return require('../utils/community-search')
       if (name.endsWith('report-finance.js')) return require('../utils/report-finance')
+      if (name.endsWith('rating-gate.js')) return require('../utils/rating-gate')
+      if (name.endsWith('share.js')) return require('../utils/share')
       if (name.endsWith('valuation-client.js')) return client
       if (name.endsWith('valuation-result.js')) return { canExportValuation: value => !!(value && ['model_estimate', 'needs_review', 'rule_only', 'insufficient_data'].includes(value.status)) }
       if (name.endsWith('report-export.js')) return { exportReport: async page => { exports++; return { ok: true, valuationId: page.data.valuationReport.valuationId } } }
@@ -346,7 +348,8 @@ test('guide integrates with real shared local fixtures for all six scenarios wit
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../pages/guide/guide.js'), 'utf8'), {
     getApp: () => app, wx, Page: value => { pageDefinition = value },
     require: name => name.endsWith('community-search.js') ? require('../utils/community-search') :
-      name.endsWith('report-finance.js') ? require('../utils/report-finance') : name.endsWith('valuation-client.js') ? actualClient : name.endsWith('valuation-result.js') ? require('../utils/valuation-result') : { exportReport: async () => ({ ok: true }) },
+      name.endsWith('report-finance.js') ? require('../utils/report-finance') : name.endsWith('rating-gate.js') ? require('../utils/rating-gate') :
+      name.endsWith('share.js') ? require('../utils/share') : name.endsWith('valuation-client.js') ? actualClient : name.endsWith('valuation-result.js') ? require('../utils/valuation-result') : { exportReport: async () => ({ ok: true }) },
     console, Date, setTimeout, clearTimeout, encodeURIComponent
   })
   const page = { ...pageDefinition, data: JSON.parse(JSON.stringify(pageDefinition.data)), setData(patch) { Object.assign(this.data, patch) } }

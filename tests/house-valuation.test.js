@@ -32,6 +32,8 @@ function harness(overrides = {}) {
   const wx = { showToast: value => toasts.push(value), switchTab: value => calls.push(['tab', value]), makePhoneCall() {} }
   const requireStub = name => {
     if (name.endsWith('/report-finance.js')) return require('../utils/report-finance')
+    if (name.endsWith('/rating-gate.js')) return require('../utils/rating-gate')
+    if (name.endsWith('/share.js')) return require('../utils/share')
     if (name.endsWith('/banks.js')) return []
     if (name.endsWith('/valuation-client.js')) return client
     if (name.endsWith('/report-export.js')) return { exportReport: async page => { exports.push(JSON.parse(JSON.stringify(page.data))); return { ok: true } } }
