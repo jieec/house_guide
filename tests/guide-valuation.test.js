@@ -285,7 +285,7 @@ test('processing results poll the same valuation ID instead of creating new repo
   assert.equal(ctx.page.data.valuationReport.status, 'model_estimate')
 })
 
-test('export is blocked for busy, dirty, error, absent and processing reports', async () => {
+test('export is blocked for busy, dirty, error, absent and processing reports but not for missing budget input', async () => {
   const ctx = setup()
   ctx.facts()
   for (const patch of [
@@ -300,16 +300,10 @@ test('export is blocked for busy, dirty, error, absent and processing reports', 
   }
   assert.equal(ctx.exports(), 0)
   ctx.page.setData({ valuationReport: report(), valuationLoading: false, valuationDirty: false, valuationError: '' })
-  await ctx.page.exportPdf()
-  assert.equal(ctx.exports(), 0)
-  assert.equal(ctx.page.data.activeTab, 3)
-  for (const [field, value] of Object.entries({ priceWan: '200', deedRate: '1.5', vatRate: '0', incomeRate: '1' })) {
-    ctx.page.onBudgetEdit({ detail: { field, value } })
-  }
-  ctx.page.onBudgetConfirm()
   const exported = await ctx.page.exportPdf()
   assert.equal(exported.valuationId, ctx.page.data.valuationReport.valuationId)
   assert.equal(ctx.exports(), 1)
+  assert.equal(ctx.page.data.financeView.ready, false)
 })
 
 test('live market reads finishing after selection clear cannot bring stale report back', async () => {

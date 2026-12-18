@@ -1,7 +1,7 @@
 // Budget inputs are scenarios confirmed by the user, separate from the appraised price.
 const TYPES = ['商业贷款', '公积金贷款', '组合贷款']
 const REPAYMENT = ['等额本息', '等额本金']
-const START_HINT = '请确认贷款条件和三项交易税率，报告将据此列出月供和交易费用。'
+const START_HINT = '选填：确认贷款条件和契税等三项交易税率后，报告将附上月供和交易费用；不填写也可直接生成 PDF。'
 
 function createFinanceDraft(report) {
   const houseTotal = report && report.target && report.target.type === 'house' && report.totalPriceYuan
@@ -136,18 +136,6 @@ const pageMethods = {
     } catch (error) {
       this.setData({ financeConfirmation: '', financeView: { ready: false, message: error.message } })
     }
-  },
-  checkBudgetBeforeExport() {
-    const result = inspectFinance(this.data)
-    if (!result.ready) {
-      const patch = { financeView: result }
-      if (this.data.tabs) patch.activeTab = 3
-      this.setData(patch, () => {
-        if (typeof wx !== 'undefined' && wx.pageScrollTo) wx.pageScrollTo({ selector: '#report-budget', duration: 180 })
-      })
-      if (typeof wx !== 'undefined') wx.showToast({ title: '请先完成并确认贷款及税费测算', icon: 'none' })
-    }
-    return result.ready
   }
 }
 module.exports = { TYPES, REPAYMENT, createFinanceDraft, initialFinance, initialData: initialFinance(), confirmFinance, inspectFinance, pageMethods }

@@ -69,7 +69,7 @@ Page({
     wx.makePhoneCall({ phoneNumber: phone })
   },
   exportPdf() {
-    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
+    return reportExport.exportReport(this)
   },
   save() {
     const d = this.data

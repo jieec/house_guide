@@ -189,7 +189,7 @@ test('processing is queried using the same valuation ID instead of creating a se
   assert.equal(page.data.canExport, true)
 })
 
-test('export is blocked while dirty/loading/error and then receives exactly the displayed report', async () => {
+test('export is blocked while dirty/loading/error and then receives exactly the displayed report without requiring budget input', async () => {
   const { page, exports } = harness()
   await page.onLoad({ id: 'h1' })
   await page.exportPdf()
@@ -197,15 +197,9 @@ test('export is blocked while dirty/loading/error and then receives exactly the 
   await page.runValuation()
   const valuationId = page.data.valuationReport.valuationId
   await page.exportPdf()
-  assert.equal(exports.length, 0)
-  page.onBudgetConfirm()
-  assert.match(page.data.financeView.message, /契税/)
-  for (const field of ['deedRate', 'vatRate', 'incomeRate']) page.onBudgetEdit({ detail: { field, value: '0' } })
-  page.onBudgetConfirm()
-  assert.equal(page.data.financeView.ready, true)
-  await page.exportPdf()
   assert.equal(exports.length, 1)
   assert.equal(exports[0].valuationReport.valuationId, valuationId)
+  assert.equal(page.data.financeView.ready, false)
   assert.equal(page.data.exportingReport, false)
   page.onInput(input('area', '110'))
   await page.exportPdf()

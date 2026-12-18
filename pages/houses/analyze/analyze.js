@@ -264,7 +264,6 @@ Page({
   async exportPdf() {
     if (!this.data.demoMode && typeof app.requireLogin === 'function' && !app.requireLogin({ redirect: '/pages/houses/analyze/analyze', back: true, content: '登录后即可导出估价报告' })) return
     if (!this.data.canExport || this.data.valuationLoading || this.data.valuationDirty || this.data.valuationError || this.data.exportingReport) return
-    if (!this.checkBudgetBeforeExport()) return
     this.setData({ exportingReport: true })
     try { return await reportExport.exportReport(this) }
     finally { if (this._alive) this.setData({ exportingReport: false }) }

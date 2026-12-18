@@ -86,6 +86,16 @@ test('the legacy finance preview computes total loan from the edited unit price 
   assert.equal(pageData.data.loanAmount, '1530000')
 })
 
+test('PDF export buttons keep the normal export label without confirming budget', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  for (const page of ['guide/guide', 'houses/analyze/analyze']) {
+    const wxml = fs.readFileSync(path.join(__dirname, '../pages', page + '.wxml'), 'utf8')
+    assert.doesNotMatch(wxml, /去完成贷款和税费测算/)
+    assert.match(wxml, /生成 PDF 报告/)
+  }
+})
+
 test('each budget form registers its component on its page for the WeChat dependency compiler', () => {
   const fs = require('node:fs')
   const path = require('node:path')

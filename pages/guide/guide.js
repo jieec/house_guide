@@ -375,7 +375,7 @@ Page({
     if (this.data.loading || this.data.valuationLoading || this.data.valuationDirty || this.data.valuationError || !readyValuation(this.data.valuationReport)) {
       return wx.showToast({ title: '请先完成当前小区评估', icon: 'none' })
     }
-    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
+    return reportExport.exportReport(this)
   },
 
   buildReport(doc, { sales = [], rents = [], auctionDeals = [] }, cityResult = {}, policies = [], competitorStats = [], valuation) {

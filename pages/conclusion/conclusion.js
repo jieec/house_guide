@@ -75,7 +75,7 @@ Page({
     })
   },
   exportPdf() {
-    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
+    return reportExport.exportReport(this)
   },
   removeRecord(e) {
     const id = e.currentTarget.dataset.id

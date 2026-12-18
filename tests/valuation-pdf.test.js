@@ -657,17 +657,19 @@ test('first page explains the saved market price selection and never substitutes
   }
 })
 
-test('unconfirmed and changed budgets block PDF before canvas capture', async () => {
-  const env = platform()
-  const data = withBudget(fixture())
-  data.financeDraft.deedRate = '0'
-  for (const current of [data, { valuationReport: fixture() }]) {
+test('unconfirmed and changed budgets do not block PDF and are omitted when not ready', async () => {
+  const changedBudget = withBudget(fixture())
+  changedBudget.financeDraft.deedRate = '0'
+  const community = fixture({ target: { ...fixture().target, type: 'community', areaSqm: null }, totalPriceYuan: null })
+  for (const current of [changedBudget, { valuationReport: fixture() }, { valuationReport: community }]) {
+    const env = platform()
     const result = await exporter.exportReport({ data: current })
-    assert.equal(result.ok, false)
-    assert.match(result.error, /贷款|预算/)
+    assert.equal(result.ok, true, result.error)
+    assert.equal(env.opened.length, 1)
+    assert.equal(env.errors.length, 0)
+    const doc = exporter.collect({ data: current })
+    assert.equal(doc.sections.some(section => section.title === '贷款测算与交易税费'), false)
   }
-  assert.equal(env.painted.length, 0)
-  assert.equal(env.opened.length, 0)
 })
 
 test('PDF includes verified community scores only when the visible guide matches the report', () => {

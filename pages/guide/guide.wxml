@@ -337,7 +337,7 @@
     <view class="report-export-title">导出当前小区评估快照</view>
     <view class="report-export-subtitle">{{valuationReport ? '报告编号：' + valuationReport.valuationId : '先生成结构化评估，再导出与页面一致的结果。'}}</view>
     <view class="report-export-subtitle" wx:if="{{demoMode}}">PDF 将标明本地演示数据。</view>
-    <button class="report-export-button" bindtap="exportPdf" disabled="{{!valuationExportable || valuationLoading || valuationDirty || valuationError}}">{{valuationExportable && !financeView.ready ? '去完成贷款和税费测算' : '生成 PDF 报告'}}</button>
+    <button class="report-export-button" bindtap="exportPdf" disabled="{{!valuationExportable || valuationLoading || valuationDirty || valuationError}}">生成 PDF 报告</button>
   </view>
   <canvas id="pdfCanvas" type="2d" class="pdf-canvas"></canvas>
 </view>

@@ -192,8 +192,6 @@ async function exportReport(page) {
       if (!current.valuationReport || !READY_STATUSES.includes(current.valuationReport.status)) throw new Error('请先生成完整评估结果')
     }
     const frozen = snapshot(current)
-    const finance = inspectFinance(frozen)
-    if (!finance.ready) throw new Error(finance.message || '请完成贷款和交易税费预算后再导出报告')
     const data = collect({ data: frozen })
     const drawing = await draw(page, data)
     paths = drawing.paths

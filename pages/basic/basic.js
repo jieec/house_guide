@@ -190,7 +190,7 @@ Page({
     return Promise.all([countP, listP]).then(([count, st]) => ({ count, ...st }))
   },
   exportPdf() {
-    if (this.checkBudgetBeforeExport()) return reportExport.exportReport(this)
+    return reportExport.exportReport(this)
   },
   save() {
     wx.setStorageSync('basic', this.data.form)

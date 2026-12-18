@@ -509,15 +509,18 @@ function collectValuation(d, finance) {
   if (house && (attr.occupancy || attr.deliveryStatus)) {
     advice.push(row('房屋使用情况', '占用与交付', join([recorded(attr.occupancy), recorded(attr.deliveryStatus)])))
   }
-  const budget = house ? (finance?.ready ? [row('购房预算', '测算口径', '以下贷款和税费金额按列出的预算总价、贷款条件及税率测算。')] : []) : [row('购房预算', '测算口径', '小区估价提供每平方米参考单价。本节以用户确认的拟购总价计算月供和税费。')]
-  for (const [group, key] of [['贷款测算', 'loanRows'], ['交易税费', 'taxRows']]) {
-    if (finance && finance.ready) {
+  const budget = []
+  if (finance && finance.ready) {
+    budget.push(row('购房预算', '测算口径', house
+      ? '以下贷款和税费金额按列出的预算总价、贷款条件及税率测算。'
+      : '小区估价提供每平方米参考单价。本节以用户确认的拟购总价计算月供和税费。'))
+    for (const [group, key] of [['贷款测算', 'loanRows'], ['交易税费', 'taxRows']]) {
       for (const it of finance[key]) budget.push(row(group, !house && it.label === '预算总价' ? '拟购预算总价' : it.label, it.value))
-    } else if (!house) budget.push(row(group, '预算状态', '待完成本次评估的预算确认'))
+    }
+    budget.push(row('如何使用这份预算', '测算条件', '月供按预算总价、贷款方式、期限和利率测算。税费合计包括契税、增值税及附加、个人所得税。'),
+      row('如何使用这份预算', '价格资料日期', updated || '未记录'),
+      row('如何使用这份预算', '签约前确认', '贷款以银行审批为准，实际税费以申报核定为准。合同中请写清税费承担方和交付条件。'))
   }
-  if (!house || finance?.ready) budget.push(row('如何使用这份预算', '测算条件', '月供按预算总价、贷款方式、期限和利率测算。税费合计包括契税、增值税及附加、个人所得税。'),
-    row('如何使用这份预算', '价格资料日期', updated || '未记录'),
-    row('如何使用这份预算', '签约前确认', '贷款以银行审批为准，实际税费以申报核定为准。合同中请写清税费承担方和交付条件。'))
   const detail = valuationDetails(r)
   const { charts: observations, dateCharts } = observationCharts(evidence, chartText, asOfDay)
   if (hasFactorProfile) detail.push(...factorDetails)
@@ -555,7 +558,7 @@ function collectValuation(d, finance) {
       askingUnitPrice: house && target.listingUnitPrice > 0 ? number(target.listingUnitPrice) : '',
       askingTotalWan: house && target.listingUnitPrice > 0 && target.areaSqm > 0 ? (target.listingUnitPrice * target.areaSqm / 10000).toFixed(2) : '', unitPrice: number(adoptedUnit), totalPrice: house ? number(adoptedTotal, ' 元') : '小区参考，不计算总价' },
     keyFacts: keyFacts.map(([label, value]) => [label, clean(value)]).filter(([, value]) => recorded(value)),
-    sections: sections.filter(section => (!house && section.number !== '附录') || section.items.length || section.charts?.length || section.number === '01')
+    sections: sections.filter(section => section.items.length || section.charts?.length || section.number === '01')
   }
 }
 function numberPercent(v) { return Math.round(v * 10000) / 100 + '%' }

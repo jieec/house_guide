@@ -1,6 +1,6 @@
 <view class="budget">
   <view class="title">报告预算</view>
-  <view class="intro">先核对预算总价，再确认贷款条件和交易税费。这些数据将写入 PDF，供比较首付、月供和购置成本。</view>
+  <view class="intro">选填：核对预算总价并确认贷款条件和交易税费后，这些数据会写入 PDF，供比较首付、月供和购置成本；不填写也可直接生成 PDF。</view>
   <view class="field"><view>预算总价（万元）</view><input type="digit" value="{{draft.priceWan}}" data-field="priceWan" bindinput="edit" placeholder="请输入本次购置预算" /></view>
   <view class="heading">贷款测算</view>
   <view class="intro">请按拟购方案核对首付、期限和银行报价。全款购置请将首付比例填为 100%。</view>

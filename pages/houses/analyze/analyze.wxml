@@ -124,7 +124,7 @@
 <view wx:if="{{item && !isRent}}" class="single-report-export">
   <view class="export-heading">导出当前估价报告</view>
   <view class="export-description">估价结果、依据和建议与当前页面保持一致。{{demoMode ? 'PDF 将标注演示数据。' : ''}}</view>
-  <button class="valuation-button" bindtap="exportPdf" loading="{{exportingReport}}" disabled="{{!canExport || valuationLoading || valuationDirty || valuationError || exportingReport}}">{{exportingReport ? '正在生成 PDF…' : (canExport && !financeView.ready ? '去完成贷款和税费测算' : '生成 PDF 报告')}}</button>
+  <button class="valuation-button" bindtap="exportPdf" loading="{{exportingReport}}" disabled="{{!canExport || valuationLoading || valuationDirty || valuationError || exportingReport}}">{{exportingReport ? '正在生成 PDF…' : '生成 PDF 报告'}}</button>
 </view>
 <canvas type="2d" id="pdfCanvas" class="single-pdf-canvas"></canvas>
 </view>
